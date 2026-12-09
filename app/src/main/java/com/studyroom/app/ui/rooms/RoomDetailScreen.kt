@@ -8,12 +8,13 @@ import com.studyroom.app.ui.components.PlaceholderScreen
 
 @Composable
 fun RoomDetailScreen(
+    roomId: String,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     PlaceholderScreen(
         title = "Room Detail",
-        description = "Placeholder screen. Room information and time slots will be added later.",
+        description = "Room: $roomId. Room information and time slots will be added later.",
         modifier = modifier
     ) {
         OutlinedButton(onClick = onBackClick) { Text("Back") }

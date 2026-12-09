@@ -22,6 +22,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // rooms and bookings rules are added with those features (Issue #16).
+    // rooms: read-only for signed-in users. Rooms are added in the Firebase console, never by the app.
+    match /rooms/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // bookings rules are added with the booking feature (Issue #16).
   }
 }

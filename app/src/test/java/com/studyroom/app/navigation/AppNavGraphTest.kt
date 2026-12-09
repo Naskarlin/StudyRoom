@@ -1,6 +1,8 @@
 package com.studyroom.app.navigation
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.studyroom.app.data.FakeAuthRepository
+import com.studyroom.app.data.FakeRoomRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -32,19 +35,27 @@ class AppNavGraphTest {
 
     private lateinit var navController: NavHostController
     private lateinit var repository: FakeAuthRepository
+    private val roomRepository = FakeRoomRepository()
 
     private fun startApp(loggedInUser: String? = null) {
         repository = FakeAuthRepository(currentUserId = loggedInUser)
         composeRule.setContent {
             navController = rememberNavController()
-            AppNavGraph(authRepository = repository, navController = navController)
+            AppNavGraph(
+                authRepository = repository,
+                roomRepository = roomRepository,
+                navController = navController
+            )
         }
     }
 
     private fun currentRoute() = navController.currentDestination?.route
 
     private fun click(text: String) {
-        composeRule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        val node = composeRule.onNode(hasText(text) and hasClickAction())
+        // Forms scroll, so bring the button on screen first. Rooms' buttons are not in a scroll area.
+        if (hasAnyAncestor(hasScrollAction()).matches(node.fetchSemanticsNode())) node.performScrollTo()
+        node.performClick()
         composeRule.waitForIdle()
     }
 
@@ -120,10 +131,29 @@ class AppNavGraphTest {
     }
 
     @Test
-    fun roomDetail_opensFromRooms_andBackReturnsToRooms() {
+    fun rooms_listsRoomsFromRepository() {
         startApp(loggedInUser = "uid-anna")
-        click("Open room (example)")
+        composeRule.onNodeWithText("Room A101").assertExists()
+        composeRule.onNodeWithText("Library Room 1").assertExists()
+        composeRule.onNodeWithText("Capacity: 8").assertExists()
+    }
+
+    @Test
+    fun rooms_whenLoadingFails_showsErrorAndRetry() {
+        roomRepository.failWith = "No internet connection."
+        startApp(loggedInUser = "uid-anna")
+        composeRule.onNodeWithText("No internet connection.").assertExists()
+        roomRepository.failWith = null
+        click("Try again")
+        composeRule.onNodeWithText("Room A101").assertExists()
+    }
+
+    @Test
+    fun tappingRoom_opensRoomDetailForThatRoom_andBackReturnsToRooms() {
+        startApp(loggedInUser = "uid-anna")
+        click("Library Room 1")
         assertEquals(Routes.ROOM_DETAIL, currentRoute())
+        assertEquals("lib1", navController.currentBackStackEntry?.arguments?.getString(Routes.ROOM_ID_ARG))
         click("Back")
         assertEquals(Routes.ROOMS, currentRoute())
     }

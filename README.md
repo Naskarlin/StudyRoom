@@ -46,10 +46,26 @@ Without the file the build fails with *"File google-services.json is missing"*. 
 
 Firebase keeps the logged-in user on the device, so the user stays logged in after the app is closed.
 
+### Rooms
+`data/RoomRepository.kt` / `data/FirestoreRoomRepository.kt` read the `rooms` collection. `ui/rooms/RoomsViewModel.kt` exposes one of four states (Loading, Empty, Error with **Try again**, Success), and `ui/rooms/RoomsScreen.kt` shows each room's name, building and capacity. Tapping a room opens Room Detail with its id (`room_detail/{roomId}`).
+
 ### Firestore data
-| Collection | Document ID | Fields |
-|---|---|---|
-| `users` | the user's Auth uid | `name`, `email`, `createdAt` |
+| Collection | Document ID | Fields | Who writes it |
+|---|---|---|---|
+| `users` | the user's Auth uid | `name` (string), `email` (string), `createdAt` (timestamp) | the app, at registration |
+| `rooms` | short room id, e.g. `a101` | `name` (string), `building` (string), `capacity` (number), `equipment` (array of strings) | the project owner, in the Firebase console |
+
+### Adding the sample rooms (project owner, once)
+The app cannot write rooms (the security rules make them read-only), so add them in the console:
+**Firestore Database → Data → Start collection** → Collection ID `rooms`, then for each row below **Add document** with that **Document ID** and these fields (type `string` unless noted; `capacity` is type `number`; `equipment` is type `array` with one `string` per item).
+
+| Document ID | name | building | capacity | equipment |
+|---|---|---|---|---|
+| `a101` | Room A101 | Main Building | 4 | Whiteboard |
+| `a102` | Room A102 | Main Building | 6 | Whiteboard, TV screen |
+| `b201` | Room B201 | Science Building | 8 | Projector, Whiteboard |
+| `b202` | Room B202 | Science Building | 2 | Desk lamp |
+| `lib1` | Library Room 1 | Library | 10 | Projector, Whiteboard, Video conferencing |
 
 ## Building and testing from the command line
 

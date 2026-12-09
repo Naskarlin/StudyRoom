@@ -10,12 +10,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.studyroom.app.data.AuthRepository
+import com.studyroom.app.data.RoomRepository
 import com.studyroom.app.ui.auth.AuthViewModel
 import com.studyroom.app.ui.auth.LoginScreen
 import com.studyroom.app.ui.auth.RegisterScreen
 import com.studyroom.app.ui.mybookings.MyBookingsScreen
 import com.studyroom.app.ui.rooms.RoomDetailScreen
 import com.studyroom.app.ui.rooms.RoomsScreen
+import com.studyroom.app.ui.rooms.RoomsViewModel
 
 /**
  * Connects the 5 screens of the app.
@@ -26,6 +28,7 @@ import com.studyroom.app.ui.rooms.RoomsScreen
 @Composable
 fun AppNavGraph(
     authRepository: AuthRepository,
+    roomRepository: RoomRepository,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -68,10 +71,13 @@ fun AppNavGraph(
         }
 
         composable(Routes.ROOMS) {
+            val roomsViewModel: RoomsViewModel = viewModel { RoomsViewModel(roomRepository) }
             RoomsScreen(
-                onRoomClick = {
-                    navController.navigate(Routes.ROOM_DETAIL) { launchSingleTop = true }
+                uiState = roomsViewModel.uiState,
+                onRoomClick = { roomId ->
+                    navController.navigate(Routes.roomDetail(roomId)) { launchSingleTop = true }
                 },
+                onRetryClick = roomsViewModel::loadRooms,
                 onMyBookingsClick = {
                     navController.navigate(Routes.MY_BOOKINGS) { launchSingleTop = true }
                 },
@@ -86,8 +92,9 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.ROOM_DETAIL) {
-            RoomDetailScreen(onBackClick = { navController.popBackStack() })
+        composable(Routes.ROOM_DETAIL) { backStackEntry ->
+            val roomId = backStackEntry.arguments?.getString(Routes.ROOM_ID_ARG).orEmpty()
+            RoomDetailScreen(roomId = roomId, onBackClick = { navController.popBackStack() })
         }
 
         composable(Routes.MY_BOOKINGS) {

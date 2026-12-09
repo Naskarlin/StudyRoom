@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import com.studyroom.app.data.FirebaseAuthRepository
+import com.studyroom.app.data.FirestoreRoomRepository
 import com.studyroom.app.navigation.AppNavGraph
 import com.studyroom.app.ui.theme.StudyRoomTheme
 
@@ -17,11 +18,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val authRepository = FirebaseAuthRepository()
+        val roomRepository = FirestoreRoomRepository()
         setContent {
             StudyRoomTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     AppNavGraph(
                         authRepository = authRepository,
+                        roomRepository = roomRepository,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
