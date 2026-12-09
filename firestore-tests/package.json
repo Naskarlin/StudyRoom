@@ -1,0 +1,14 @@
+{
+  "name": "studyroom-firestore-rules-tests",
+  "private": true,
+  "description": "Automated tests for firestore.rules, run against the local Firestore emulator.",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --only firestore --project demo-studyroom \"node --test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.3.0",
+    "firebase-tools": "15.37.0"
+  }
+}
