@@ -113,6 +113,7 @@ Firebase keeps the logged-in user on the device, so the user stays logged in aft
 
 ### My bookings: Lab 2 extensions
 - **E1 – Search.** The field at the top of *My bookings* filters the list by **room name, purpose or date** (e.g. `library`, `exam`, `12-17`). Upper/lower case and spaces around the text do not matter. The **✕** button clears the search. The logic is plain Kotlin in `ui/mybookings/BookingSearch.kt` (tested in `BookingSearchTest`); the screen only shows `uiState.visibleBookings`.
+- **E3 – Empty and no-results states.** With no bookings, the list says *"You have no bookings yet"* and explains how to book a room. When a search hides every booking it says *"No bookings match "chemistry""*, gives search tips and offers **Show all bookings**. Which one is shown is decided by the pure function `bookingListContent()` in `ui/mybookings/BookingListContent.kt` (tested in `BookingListContentTest`).
 
 ### Booking (decided on the server)
 1. The app sends a **request**: a new `bookings` document with `status: "Pending"` (Room Detail → **Book**).

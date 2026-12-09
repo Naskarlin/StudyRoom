@@ -151,4 +151,32 @@ class MyBookingsViewModelTest {
         request(roomLib, "2026-12-17", 9) // arrives through the live listener
         assertEquals(listOf("Library Room 1"), vm.uiState.visibleBookings.map { it.roomName })
     }
+
+    // ---- E3: empty and no-results states ----
+
+    @Test
+    fun noBookings_listContentIsEmpty() {
+        val vm = MyBookingsViewModel(repository)
+        assertEquals(BookingListContent.Empty, vm.uiState.listContent)
+    }
+
+    @Test
+    fun searchWithoutMatches_listContentIsNoResults_andClearingShowsTheList() {
+        request(roomA, "2026-12-16", 10)
+        val vm = MyBookingsViewModel(repository)
+        vm.setSearchQuery("chemistry")
+        assertEquals(BookingListContent.NoResults("chemistry"), vm.uiState.listContent)
+
+        vm.clearSearch()
+        assertTrue(vm.uiState.listContent is BookingListContent.Results)
+    }
+
+    @Test
+    fun deletingTheLastBooking_switchesToEmpty() {
+        request(roomA, "2026-12-16", 10)
+        val vm = MyBookingsViewModel(repository)
+        vm.askToCancel(vm.uiState.bookings.single())
+        vm.confirmCancel()
+        assertEquals(BookingListContent.Empty, vm.uiState.listContent)
+    }
 }

@@ -22,6 +22,9 @@ data class MyBookingsUiState(
 ) {
     /** E1: the bookings that match the search (all of them when the search is empty). */
     val visibleBookings: List<Booking> get() = BookingSearch.filter(bookings, searchQuery)
+
+    /** E3: empty list, no search results, or the bookings to show. */
+    val listContent: BookingListContent get() = bookingListContent(bookings, searchQuery)
 }
 
 class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel() {
