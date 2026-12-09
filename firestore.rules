@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// StudyRoom Firestore security rules.
+// Publish: Firebase console -> Firestore Database -> Rules -> paste this file -> Publish.
+// Anything not allowed below is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // users/{uid}: each user's own profile (name, email, createdAt).
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      // Created once at registration, with exactly these fields.
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['name', 'email', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.email is string
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // rooms: read-only for signed-in users. Rooms are added in the Firebase console, never by the app.
+    match /rooms/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // bookings rules are added with the booking feature (Issue #16).
+  }
+}

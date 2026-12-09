@@ -1,4 +1,4 @@
-\package com.studyroom.app
+package com.studyroom.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -7,41 +7,28 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import com.studyroom.app.data.FirebaseAuthRepository
+import com.studyroom.app.data.FirestoreRoomRepository
+import com.studyroom.app.navigation.AppNavGraph
 import com.studyroom.app.ui.theme.StudyRoomTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val authRepository = FirebaseAuthRepository()
+        val roomRepository = FirestoreRoomRepository()
         setContent {
             StudyRoomTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
+                    AppNavGraph(
+                        authRepository = authRepository,
+                        roomRepository = roomRepository,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    StudyRoomTheme {
-        Greeting("Android")
     }
 }
