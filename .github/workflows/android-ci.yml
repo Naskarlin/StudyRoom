@@ -25,6 +25,11 @@ jobs:
       - name: Set up Gradle (with caching)
         uses: gradle/actions/setup-gradle@v4
 
+      # The real google-services.json is not in Git (it is ignored on purpose).
+      # CI copies a placeholder so the project compiles; it connects to nothing.
+      - name: Create placeholder google-services.json
+        run: cp ci/placeholder-google-services.json app/google-services.json
+
       - name: Build the debug APK and run unit tests
         run: ./gradlew assembleDebug testDebugUnitTest
 
