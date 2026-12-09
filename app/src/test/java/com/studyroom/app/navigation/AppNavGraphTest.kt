@@ -5,11 +5,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import com.studyroom.app.data.FakeAuthRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,8 +19,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Checks that the buttons on each placeholder screen open the right screen.
- * Runs on the JVM with Robolectric, so no emulator is needed.
+ * Drives the real screens with a fake account repository and checks which
+ * screen is shown and what is left on the back stack.
+ * Runs on the JVM with Robolectric, so no emulator or Firebase is needed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -28,39 +31,74 @@ class AppNavGraphTest {
     val composeRule = createComposeRule()
 
     private lateinit var navController: NavHostController
+    private lateinit var repository: FakeAuthRepository
 
-    @Before
-    fun setUp() {
+    private fun startApp(loggedInUser: String? = null) {
+        repository = FakeAuthRepository(currentUserId = loggedInUser)
         composeRule.setContent {
             navController = rememberNavController()
-            AppNavGraph(navController = navController)
+            AppNavGraph(authRepository = repository, navController = navController)
         }
     }
 
     private fun currentRoute() = navController.currentDestination?.route
 
     private fun click(text: String) {
-        composeRule.onNodeWithText(text).performClick()
+        composeRule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 
+    private fun type(label: String, value: String) {
+        composeRule.onNodeWithText(label).performScrollTo().performTextInput(value)
+    }
+
+    private fun logIn() {
+        type("Email", "anna@uni.edu")
+        type("Password", "secret")
+        click("Log in")
+    }
+
     @Test
-    fun appStartsOnLogin() {
-        composeRule.onNodeWithText("Login").assertExists()
+    fun loggedOut_appStartsOnLogin() {
+        startApp()
         assertEquals(Routes.LOGIN, currentRoute())
     }
 
     @Test
-    fun loginOpensRooms_andLoginIsRemovedFromBackStack() {
-        click("Log in")
+    fun loggedIn_appStartsOnRooms() {
+        startApp(loggedInUser = "uid-anna")
         assertEquals(Routes.ROOMS, currentRoute())
-        composeRule.onNodeWithText("Rooms").assertExists()
-        // Nothing behind Rooms, so Back would close the app instead of returning to Login.
         assertNull(navController.previousBackStackEntry)
     }
 
     @Test
-    fun createAccountOpensRegister_andBackReturnsToLogin() {
+    fun login_opensRooms_andLoginIsRemovedFromBackStack() {
+        startApp()
+        logIn()
+        assertEquals(Routes.ROOMS, currentRoute())
+        assertNull(navController.previousBackStackEntry)
+    }
+
+    @Test
+    fun login_withEmptyFields_staysOnLoginAndShowsError() {
+        startApp()
+        click("Log in")
+        assertEquals(Routes.LOGIN, currentRoute())
+        composeRule.onNodeWithText("Please enter your email.").assertExists()
+    }
+
+    @Test
+    fun login_whenFirebaseRejects_showsError() {
+        startApp()
+        repository.failWith = "Wrong email or password."
+        logIn()
+        assertEquals(Routes.LOGIN, currentRoute())
+        composeRule.onNodeWithText("Wrong email or password.").assertExists()
+    }
+
+    @Test
+    fun createAccount_opensRegister_andBackReturnsToLogin() {
+        startApp()
         click("Create account")
         assertEquals(Routes.REGISTER, currentRoute())
         click("Back to login")
@@ -68,41 +106,44 @@ class AppNavGraphTest {
     }
 
     @Test
-    fun registerOpensRooms_andAuthScreensAreRemovedFromBackStack() {
+    fun register_opensRooms_andAuthScreensAreRemovedFromBackStack() {
+        startApp()
         click("Create account")
-        // "Register" is both the screen title and the button text, so pick the clickable one.
-        composeRule.onNode(hasText("Register") and hasClickAction()).performClick()
-        composeRule.waitForIdle()
+        type("Name", "Anna")
+        type("Email", "anna@uni.edu")
+        type("Password", "secret")
+        type("Confirm password", "secret")
+        click("Register")
         assertEquals(Routes.ROOMS, currentRoute())
         assertNull(navController.previousBackStackEntry)
+        assertEquals("Anna", repository.registeredUsers.single().first)
     }
 
     @Test
-    fun roomDetailOpensFromRooms_andBackReturnsToRooms() {
-        click("Log in")
+    fun roomDetail_opensFromRooms_andBackReturnsToRooms() {
+        startApp(loggedInUser = "uid-anna")
         click("Open room (example)")
         assertEquals(Routes.ROOM_DETAIL, currentRoute())
-        composeRule.onNodeWithText("Room Detail").assertExists()
         click("Back")
         assertEquals(Routes.ROOMS, currentRoute())
     }
 
     @Test
-    fun myBookingsOpensFromRooms_andBackReturnsToRooms() {
-        click("Log in")
+    fun myBookings_opensFromRooms_andBackReturnsToRooms() {
+        startApp(loggedInUser = "uid-anna")
         click("My bookings")
         assertEquals(Routes.MY_BOOKINGS, currentRoute())
-        composeRule.onNodeWithText("My Bookings").assertExists()
         click("Back")
         assertEquals(Routes.ROOMS, currentRoute())
     }
 
     @Test
-    fun logoutReturnsToLogin_andRoomsIsRemovedFromBackStack() {
-        click("Log in")
+    fun logout_signsOut_returnsToLogin_andRoomsIsRemovedFromBackStack() {
+        startApp(loggedInUser = "uid-anna")
         click("Log out")
         assertEquals(Routes.LOGIN, currentRoute())
         assertNull(navController.previousBackStackEntry)
+        assertEquals(1, repository.logoutCalls)
+        assertNull(repository.currentUserId)
     }
-
 }

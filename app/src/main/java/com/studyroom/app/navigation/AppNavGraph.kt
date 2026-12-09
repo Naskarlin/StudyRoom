@@ -1,11 +1,16 @@
 package com.studyroom.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.studyroom.app.data.AuthRepository
+import com.studyroom.app.ui.auth.AuthViewModel
 import com.studyroom.app.ui.auth.LoginScreen
 import com.studyroom.app.ui.auth.RegisterScreen
 import com.studyroom.app.ui.mybookings.MyBookingsScreen
@@ -16,20 +21,33 @@ import com.studyroom.app.ui.rooms.RoomsScreen
  * Connects the 5 screens of the app.
  *
  * Flow: Login <-> Register -> Rooms -> Room Detail, and Rooms -> My Bookings.
+ * If a user is already logged in (Firebase remembers them), the app starts on Rooms.
  */
 @Composable
 fun AppNavGraph(
+    authRepository: AuthRepository,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
+    // Decided once when the app starts.
+    val startDestination = remember {
+        if (authRepository.currentUserId != null) Routes.ROOMS else Routes.LOGIN
+    }
+
     NavHost(
         navController = navController,
-        startDestination = Routes.LOGIN,
+        startDestination = startDestination,
         modifier = modifier
     ) {
         composable(Routes.LOGIN) {
+            val authViewModel: AuthViewModel = viewModel { AuthViewModel(authRepository) }
+            val uiState = authViewModel.uiState
+            LaunchedEffect(uiState.isSuccess) {
+                if (uiState.isSuccess) navController.navigateToRooms()
+            }
             LoginScreen(
-                onLoginClick = { navController.navigateToRooms() },
+                uiState = uiState,
+                onLoginClick = authViewModel::login,
                 onCreateAccountClick = {
                     navController.navigate(Routes.REGISTER) { launchSingleTop = true }
                 }
@@ -37,8 +55,14 @@ fun AppNavGraph(
         }
 
         composable(Routes.REGISTER) {
+            val authViewModel: AuthViewModel = viewModel { AuthViewModel(authRepository) }
+            val uiState = authViewModel.uiState
+            LaunchedEffect(uiState.isSuccess) {
+                if (uiState.isSuccess) navController.navigateToRooms()
+            }
             RegisterScreen(
-                onRegisterClick = { navController.navigateToRooms() },
+                uiState = uiState,
+                onRegisterClick = authViewModel::register,
                 onBackToLoginClick = { navController.popBackStack() }
             )
         }
@@ -52,6 +76,7 @@ fun AppNavGraph(
                     navController.navigate(Routes.MY_BOOKINGS) { launchSingleTop = true }
                 },
                 onLogoutClick = {
+                    authRepository.logout()
                     navController.navigate(Routes.LOGIN) {
                         // Remove Rooms from the back stack, so Back on Login closes the app.
                         popUpTo(Routes.ROOMS) { inclusive = true }

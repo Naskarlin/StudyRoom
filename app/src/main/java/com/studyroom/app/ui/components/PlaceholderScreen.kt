@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,7 +17,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Simple layout shared by the placeholder screens: a title, a short description
- * and the screen's buttons, centered on the screen.
+ * and the screen's content. It scrolls, so long forms still fit on small
+ * screens or when the keyboard is open.
  */
 @Composable
 fun PlaceholderScreen(
@@ -27,6 +30,7 @@ fun PlaceholderScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
