@@ -34,6 +34,10 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Needed so Robolectric can run Compose UI tests on the JVM (no emulator).
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -45,7 +49,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.navigation.compose)
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
