@@ -1,0 +1,91 @@
+rules_version = '2';
+
+// StudyRoom Firestore security rules (Issue #16).
+// Publish: Firebase console -> Firestore Database -> Rules -> paste this file -> Publish.
+// Every rule requires a signed-in user. Anything not allowed below is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // users/{uid}: each user's own profile (name, email, createdAt).
+    match /users/{userId} {
+      function isOwner() {
+        return signedIn() && request.auth.uid == userId;
+      }
+      function validProfile() {
+        return request.resource.data.keys().hasOnly(['name', 'email', 'createdAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.email is string;
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner() && validProfile()
+        && request.resource.data.createdAt == request.time;
+      // Name/email may change, createdAt may not.
+      allow update: if isOwner() && validProfile()
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // rooms: read-only. Rooms are added in the Firebase console, never by the app.
+    match /rooms/{roomId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // bookings/{autoId}: booking requests. The app only ever writes status "Pending";
+    // the Cloud Function decideBooking (server, not bound by these rules) sets
+    // "Confirmed" or "Rejected" plus decisionReason and decidedAt.
+    match /bookings/{bookingId} {
+      function isOwner() {
+        return signedIn() && resource.data.userId == request.auth.uid;
+      }
+
+      // The fields the app may write, with valid values.
+      function validRequest(data) {
+        return data.roomId is string
+          && data.roomName is string
+          && data.userId == request.auth.uid
+          && data.date is string
+          && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && data.startHour is int
+          && data.endHour is int
+          && data.startHour >= 8
+          && data.endHour <= 20
+          && data.endHour > data.startHour            // cross-field: end after start
+          && data.endHour - data.startHour <= 3       // at most 3 hours
+          && data.purpose is string
+          && data.purpose.size() >= 3
+          && data.purpose.size() <= 100
+          && data.status == 'Pending'                 // the app can never confirm or reject
+          && data.requestedAt == request.time;
+      }
+
+      // Users read only their own bookings (single reads and queries).
+      // Availability comes from rooms/{roomId}.taken, which shows no names.
+      allow read: if isOwner();
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['roomId', 'roomName', 'userId', 'date', 'startHour',
+             'endHour', 'purpose', 'status', 'requestedAt', 'createdAt'])
+        && request.resource.data.keys().hasAll(['roomId', 'roomName', 'userId', 'date', 'startHour',
+             'endHour', 'purpose', 'status', 'requestedAt', 'createdAt'])
+        && validRequest(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId));
+
+      // Editing sends the booking back to "Pending" for a new server decision.
+      // Room, owner and createdAt cannot change; decision fields cannot be touched.
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['date', 'startHour', 'endHour', 'purpose', 'status', 'requestedAt'])
+        && validRequest(request.resource.data);
+
+      allow delete: if isOwner();
+    }
+  }
+}
