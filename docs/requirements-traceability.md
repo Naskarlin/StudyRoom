@@ -25,9 +25,16 @@ Legend: ✅ implemented and verified · 🟡 implemented, not verified on a devi
 | 3 | At least 3 validation rules incl. a cross-field rule | ✅ | PR #34. `BookingFormValidator`: 6 rules, 3 cross-field. `BookingFormValidatorTest` (14 tests) |
 | 4 | Invalid input never reaches the backend | ✅ | PR #34. `create_invalidForm_neverReachesTheBackend` and 4 similar tests (0 repository writes). Rules re-check on the server |
 | 5 | Delete with a confirmation dialog naming the item | 🟡 | PR #34. `deleteQuestion_namesTheBooking`. Check the expected wording 📄 |
-| 6 | At least 3 extensions from E1–E9, each with its own Issue and PR | ❌ 📄 | The E1–E9 list is needed |
+| 6 | At least 3 extensions from E1–E9, each with its own Issue and PR | 🟡 | Chosen: E1, E3, E7 (see *Lab 2 extensions* below). E1 implemented (Issue #36). E3 (#37), E7 (#38) in progress |
 | 7 | 8 server-side access-control scenarios verified | 🟡 📄 | `backend/tests/rules.test.js` (44 tests, see `docs/security-scenarios.md`). The mapping to the 8 official scenarios needs the document |
 | 8 | Sprint 2 planning, retrospective, submission checklist | 🔒 | Templates in `docs/templates/`. Must be filled with the team's real sprint data |
+
+### Lab 2 extensions
+| Ext. | Acceptance criteria (official Lab 2 text) | Issue / PR | Status | Evidence |
+|---|---|---|---|---|
+| **E1 – Search** | Search at least two text fields; ignore letter case; clear-search button; filtering in pure Kotlin, not the UI | #36 / PR *feature/36-search-bookings* | 🟡 | `ui/mybookings/BookingSearch.kt` searches **room name, purpose and date**, trims and lower-cases. Search field with ✕ "Clear search" button on My Bookings. `BookingSearchTest` (10), 3 tests in `MyBookingsViewModelTest`, UI test `myBookings_searchFiltersTheList_andClearShowsEverythingAgain`. Removing the case handling makes 8 tests fail. Not yet tried on a device |
+| **E3 – Empty / no-results states** | Helpful message when the list is empty; a different message when a search finds nothing | #37 | ❌ | Not started |
+| **E7 – Statistics header** | At least two statistics from the user's bookings, calculated in pure Kotlin | #38 | ❌ | Not started |
 
 ## Lab 3
 | # | Requirement | Status | Where / evidence |
@@ -41,7 +48,7 @@ Legend: ✅ implemented and verified · 🟡 implemented, not verified on a devi
 | 7 | Every server decision logged | ✅ | PR #33. `logger.info('booking decision', …)`, `decisionReason`, `decidedAt`. Log excerpt in PR #33 |
 | 8 | Client cannot set Confirmed or Rejected | ✅ | PR #33. Rules `status == 'Pending'`. Tests S9, S10 (proven to fail when the rule is weakened) |
 | 9 | 3 additional security scenarios (11 total) | 🟡 📄 | S9–S11 in `rules.test.js`. Match them to the official scenarios |
-| 10 | At least 12 Lab 3 unit tests, at least 15 total tests | ✅ | 17 function unit tests (`decision.test.js`) + 7 function integration tests. Total: 82 app + 44 rules/seed + 24 functions |
+| 10 | At least 12 Lab 3 unit tests, at least 15 total tests | ✅ | 17 function unit tests (`decision.test.js`) + 7 function integration tests. Total: 96 app + 44 rules/seed + 24 functions |
 | 11 | Usability testing, retrospectives, final documentation | 🔒 | Templates in `docs/templates/`. Needs real participants and the team |
 
 ## Known gaps and decisions for the project owner

@@ -144,7 +144,9 @@ fun AppNavGraph(
                 onConfirmCancel = myBookingsViewModel::confirmCancel,
                 onDismissCancel = myBookingsViewModel::dismissCancel,
                 onRetryClick = myBookingsViewModel::loadBookings,
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.popBackStack() },
+                onSearchChange = myBookingsViewModel::setSearchQuery,
+                onClearSearch = myBookingsViewModel::clearSearch
             )
         }
     }

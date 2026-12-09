@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -234,5 +235,30 @@ class AppNavGraphTest {
         composeRule.onNodeWithText("Please choose a start time.").assertExists()
         composeRule.onNodeWithText("Please enter what the room is for.").assertExists()
         assertEquals(0, bookingRepository.writeCalls)
+    }
+
+    @Test
+    fun myBookings_searchFiltersTheList_andClearShowsEverythingAgain() {
+        startApp(loggedInUser = "uid-anna")
+        val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
+        kotlinx.coroutines.runBlocking {
+            bookingRepository.requestBooking(FakeRoomRepository.SAMPLE_ROOMS[0], tomorrow, 10, 11, "Exam prep")
+            bookingRepository.requestBooking(FakeRoomRepository.SAMPLE_ROOMS[1], tomorrow, 12, 13, "Group project")
+        }
+        click("My bookings")
+        composeRule.onNodeWithText("Room A101").assertExists()
+        composeRule.onNodeWithText("Library Room 1").assertExists()
+        composeRule.onNodeWithContentDescription("Clear search").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Search bookings").performTextInput("GROUP")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Library Room 1").assertExists()
+        composeRule.onNodeWithText("Room A101").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Room A101").assertExists()
+        composeRule.onNodeWithText("Library Room 1").assertExists()
+        composeRule.onNodeWithContentDescription("Clear search").assertDoesNotExist()
     }
 }
