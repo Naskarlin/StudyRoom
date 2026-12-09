@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// StudyRoom Firestore security rules (Issue #16).
+// Publish: Firebase console -> Firestore Database -> Rules -> paste this file -> Publish.
+// Every rule requires a signed-in user. Anything not allowed below is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // users/{uid}: each user's own profile (name, email, createdAt).
+    match /users/{userId} {
+      function isOwner() {
+        return signedIn() && request.auth.uid == userId;
+      }
+      function validProfile() {
+        return request.resource.data.keys().hasOnly(['name', 'email', 'createdAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.email is string;
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner() && validProfile()
+        && request.resource.data.createdAt == request.time;
+      // Name/email may change, createdAt may not.
+      allow update: if isOwner() && validProfile()
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // rooms: read-only. Rooms are added in the Firebase console, never by the app.
+    match /rooms/{roomId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // bookings/{roomId}_{date}_{slot}
+    match /bookings/{bookingId} {
+      // Reading ONE booking by its id lets the app check whether a slot is taken.
+      allow get: if signedIn();
+
+      // Lists/queries only return the user's own bookings
+      // (the query must filter on userId == their uid, or it is refused).
+      allow list: if signedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['roomId', 'roomName', 'userId', 'date', 'slot', 'createdAt'])
+        && request.resource.data.keys().hasAll(['roomId', 'roomName', 'userId', 'date', 'slot', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.roomId is string
+        && request.resource.data.roomName is string
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.slot is int
+        && request.resource.data.slot >= 8
+        && request.resource.data.slot <= 19
+        && request.resource.data.createdAt == request.time
+        && bookingId == request.resource.data.roomId + '_' + request.resource.data.date + '_' + string(request.resource.data.slot)
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId));
+
+      // Writing to an existing booking is an update, so this also blocks double-booking
+      // and taking over someone else's booking.
+      allow update: if false;
+
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}
