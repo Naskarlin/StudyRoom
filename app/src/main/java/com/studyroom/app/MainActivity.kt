@@ -1,4 +1,4 @@
-\package com.studyroom.app
+package com.studyroom.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
