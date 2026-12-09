@@ -1,0 +1,19 @@
+{
+  "name": "studyroom-backend",
+  "private": true,
+  "description": "Local Firebase backend for StudyRoom: emulator start-up, seed data and security rules tests.",
+  "type": "module",
+  "scripts": {
+    "emulators": "firebase emulators:exec --config ../firebase.json --project demo-studyroom --ui \"node seed.mjs --keep-running\"",
+    "seed": "node seed.mjs",
+    "test": "npm run test:rules && npm run test:functions",
+    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-studyroom --only firestore,auth \"node --test --test-concurrency=1 tests/rules.test.js tests/seed.test.js\"",
+    "test:functions": "firebase emulators:exec --config ../firebase.json --project demo-studyroom --only firestore,functions \"node --test --test-concurrency=1 tests/functions.test.js\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.3.0",
+    "firebase-admin": "14.5.1",
+    "firebase-tools": "15.37.0"
+  }
+}
