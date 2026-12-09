@@ -1,0 +1,103 @@
+package com.studyroom.app.ui.mybookings
+
+import com.studyroom.app.data.BookingStatus
+import com.studyroom.app.data.FakeBookingRepository
+import com.studyroom.app.data.FakeRoomRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MyBookingsViewModelTest {
+
+    private val repository = FakeBookingRepository()
+    private val roomA = FakeRoomRepository.SAMPLE_ROOMS[0]
+    private val roomLib = FakeRoomRepository.SAMPLE_ROOMS[1]
+
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun request(room: com.studyroom.app.data.Room, date: String, start: Int, end: Int = start + 1) =
+        runBlocking { repository.requestBooking(room, date, start, end, "") }
+
+    @Test
+    fun showsOnlyMyBookings_sortedByDateAndTime() {
+        request(roomLib, "2026-12-17", 9)
+        request(roomA, "2026-12-16", 14)
+        request(roomA, "2026-12-16", 10)
+        repository.addOtherUsersBooking("a101", "2026-12-16", 11)
+
+        val vm = MyBookingsViewModel(repository)
+        assertEquals(
+            listOf("2026-12-16 10", "2026-12-16 14", "2026-12-17 9"),
+            vm.uiState.bookings.map { "${it.date} ${it.startHour}" }
+        )
+    }
+
+    @Test
+    fun statusChangesFromPendingToConfirmedOrRejected_live() {
+        repository.addOtherUsersBooking("a101", "2026-12-16", 11)
+        request(roomA, "2026-12-16", 9)   // free
+        request(roomA, "2026-12-16", 11)  // clashes with the other user's booking
+        val vm = MyBookingsViewModel(repository)
+        assertTrue(vm.uiState.bookings.all { it.status == BookingStatus.PENDING })
+
+        repository.decidePending()
+        val byHour = vm.uiState.bookings.associateBy { it.startHour }
+        assertEquals(BookingStatus.CONFIRMED, byHour[9]?.status)
+        assertEquals(BookingStatus.REJECTED, byHour[11]?.status)
+        assertEquals("The room is already booked.", byHour[11]?.decisionReason)
+    }
+
+    @Test
+    fun noBookings_isEmpty() {
+        val vm = MyBookingsViewModel(repository)
+        assertTrue(vm.uiState.bookings.isEmpty())
+        assertNull(vm.uiState.errorMessage)
+    }
+
+    @Test
+    fun cancel_asksFirst_thenDeletesTheBooking() {
+        request(roomA, "2026-12-16", 10)
+        val vm = MyBookingsViewModel(repository)
+        val booking = vm.uiState.bookings.single()
+
+        vm.askToCancel(booking)
+        assertEquals(booking, vm.uiState.bookingToCancel)
+        assertEquals(1, repository.bookings.size) // nothing deleted before confirming
+
+        vm.confirmCancel()
+        assertTrue(repository.bookings.isEmpty())
+        assertTrue(vm.uiState.bookings.isEmpty())
+        assertEquals("Booking cancelled.", vm.uiState.message)
+    }
+
+    @Test
+    fun dismissingTheDialog_keepsTheBooking() {
+        request(roomA, "2026-12-16", 10)
+        val vm = MyBookingsViewModel(repository)
+        vm.askToCancel(vm.uiState.bookings.single())
+        vm.dismissCancel()
+        assertNull(vm.uiState.bookingToCancel)
+        assertEquals(1, repository.bookings.size)
+    }
+
+    @Test
+    fun loadError_showsMessage() {
+        repository.failWith = "Could not load your bookings."
+        val vm = MyBookingsViewModel(repository)
+        assertEquals("Could not load your bookings.", vm.uiState.errorMessage)
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "studyroom-functions",
+  "private": true,
+  "description": "Cloud Functions for StudyRoom: the server decides whether a booking request is Confirmed or Rejected.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "firebase-functions": "7.3.2"
+  }
+}
