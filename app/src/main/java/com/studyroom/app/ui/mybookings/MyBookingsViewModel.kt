@@ -59,8 +59,8 @@ class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel
             val result = repository.cancel(booking.id)
             uiState = uiState.copy(
                 message = result.fold(
-                    onSuccess = { "Booking cancelled." },
-                    onFailure = { it.message ?: "Could not cancel the booking." }
+                    onSuccess = { "Booking deleted." },
+                    onFailure = { it.message ?: "Could not delete the booking." }
                 )
             )
             // No reload needed: the live list removes the booking by itself.

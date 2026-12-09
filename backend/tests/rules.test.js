@@ -173,8 +173,10 @@ describe('bookings: creating a request', () => {
     await assertSucceeds(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 17, endHour: 20 })));
   });
 
-  test('purpose longer than 100 characters is denied', async () => {
+  test('purpose must be 3 to 100 characters (same rule as the app form)', async () => {
     await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { purpose: 'x'.repeat(101) })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { purpose: 'ab' })));
+    await assertSucceeds(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { purpose: 'abc' })));
   });
 
   test('the room must exist', async () => {

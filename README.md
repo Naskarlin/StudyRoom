@@ -91,6 +91,26 @@ Firebase keeps the logged-in user on the device, so the user stays logged in aft
 ### Rooms
 `data/RoomRepository.kt` / `data/FirestoreRoomRepository.kt` read the `rooms` collection. `ui/rooms/RoomsViewModel.kt` exposes one of four states (Loading, Empty, Error with **Try again**, Success), and `ui/rooms/RoomsScreen.kt` shows each room's name, building and capacity. Tapping a room opens Room Detail with its id (`room_detail/{roomId}`).
 
+### Bookings: create, read, update, delete (Lab 2)
+| Operation | Where | What happens |
+|---|---|---|
+| **Create** | Rooms → room → form → **Request booking** | New booking with status Pending |
+| **Read** | **My bookings** | Live list: room, date, time, purpose, status (and the reason when rejected) |
+| **Update** | My bookings → **Edit** → the *same* form, prefilled → **Save changes** | Date, time and purpose change; the booking goes back to Pending for a new server decision |
+| **Delete** | My bookings → **Delete** → dialog *"Delete your booking of Room A101 on 2026-12-16, 10:00–12:00 ("Exam prep")? This cannot be undone."* → **Delete** | The document is deleted; the server frees its hours |
+
+**One form for create and edit:** `ui/rooms/RoomDetailScreen.kt` + `RoomDetailViewModel.kt`. Route `room_detail/{roomId}` creates; `room_detail/{roomId}?bookingId={id}` edits (this keeps the app at 5 screens).
+
+**Validation** (`ui/rooms/BookingFormValidator.kt`, errors shown under each field):
+1. Purpose: required, 3–100 characters
+2. Date: today up to 13 days ahead
+3. Start time: chosen, 08:00–19:00, not already started today
+4. **Cross-field:** end time after start time
+5. **Cross-field:** at most 3 hours
+6. **Cross-field:** none of the chosen hours is already confirmed for someone else (your own booking's hours do not count when editing)
+
+**Invalid input never reaches the backend:** `save()` validates first and returns without any Firestore call while a rule fails (tested by counting repository writes). The security rules and the Cloud Function check rules 1 and 3–5 again on the server.
+
 ### Booking (decided on the server)
 1. The app sends a **request**: a new `bookings` document with `status: "Pending"` (Room Detail → **Book**).
 2. The Cloud Function **`decideBooking`** (`functions/src/index.js`) runs on the server for every created, changed or deleted booking. For a Pending request it runs **one Firestore transaction** that reads the room document and all Pending requests of that room and date, decides them, and writes back:
@@ -125,7 +145,7 @@ The My Bookings query uses a single equality filter and sorts in the app, so **n
 Every rule needs a signed-in user; anything not listed is denied.
 - `users/{uid}`: read, create and update only your own document (createdAt cannot change); no deletes.
 - `rooms`: read-only (including `taken`).
-- `bookings`: **read** only your own (single reads and queries); **create** only for yourself, with exactly the app's fields, `status == "Pending"`, valid hours (8–20, end after start, at most 3 hours), purpose ≤ 100 characters, server times, and an existing room; **update** only your own, only date/time/purpose, back to `Pending` with a new `requestedAt` (room, owner, createdAt and the decision fields cannot be touched); **delete** only your own.
+- `bookings`: **read** only your own (single reads and queries); **create** only for yourself, with exactly the app's fields, `status == "Pending"`, valid hours (8–20, end after start, at most 3 hours), purpose 3–100 characters, server times, and an existing room; **update** only your own, only date/time/purpose, back to `Pending` with a new `requestedAt` (room, owner, createdAt and the decision fields cannot be touched); **delete** only your own.
 
 Firestore rules cannot hide single fields, so bookings never contain names or emails.
 

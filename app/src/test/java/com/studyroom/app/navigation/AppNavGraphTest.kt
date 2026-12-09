@@ -5,11 +5,13 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.studyroom.app.data.FakeAuthRepository
@@ -182,27 +184,55 @@ class AppNavGraphTest {
     }
 
     @Test
-    fun bookFromRoomDetail_thenSeeAndCancelItInMyBookings() {
+    fun crud_create_read_update_delete_throughTheScreens() {
         startApp(loggedInUser = "uid-anna")
+
+        // CREATE: Rooms -> Room A101 -> form
         click("Room A101")
         click("Tomorrow")
-        click("19:00–20:00")
-        click("Book 19:00–20:00")
-        assertEquals(1, bookingRepository.bookings.size)
-        val booking = bookingRepository.bookings.values.single()
-        assertEquals("uid-anna", booking.userId)
-        assertEquals(19, booking.startHour)
+        click("19:00–20:00") // tap a free hour: fills start 19:00, end 20:00
+        type("Purpose", "Exam prep")
+        click("Request booking")
+        val created = bookingRepository.bookings.values.single()
+        assertEquals("uid-anna", created.userId)
+        assertEquals(19, created.startHour)
+        assertEquals("Exam prep", created.purpose)
 
+        // READ: My Bookings shows it, Pending until the server decides
         click("Back")
         click("My bookings")
         composeRule.onNodeWithText("Room A101").assertExists()
         composeRule.onNodeWithText("Pending – waiting for the server").assertExists()
-        bookingRepository.decidePending() // the server confirms
+        bookingRepository.decidePending()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Confirmed").assertExists()
-        click("Cancel")
-        click("Yes, cancel")
+
+        // UPDATE: the same form, prefilled
+        click("Edit")
+        composeRule.onNodeWithText("Edit booking").assertExists()
+        composeRule.onNodeWithText("Exam prep").assertExists()
+        composeRule.onNodeWithText("Purpose").performScrollTo().performTextReplacement("Exam prep (group)")
+        click("Save changes")
+        assertEquals(Routes.MY_BOOKINGS, currentRoute())
+        assertEquals("Exam prep (group)", bookingRepository.bookings.values.single().purpose)
+        composeRule.onNodeWithText("Pending – waiting for the server").assertExists()
+
+        // DELETE: confirmation names the booking
+        click("Delete")
+        composeRule.onNodeWithText("Delete your booking of Room A101", substring = true).assertExists()
+        composeRule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("You have no bookings").assertExists()
         assertEquals(0, bookingRepository.bookings.size)
+    }
+
+    @Test
+    fun invalidForm_showsErrors_andSendsNothing() {
+        startApp(loggedInUser = "uid-anna")
+        click("Room A101")
+        click("Request booking")
+        composeRule.onNodeWithText("Please choose a start time.").assertExists()
+        composeRule.onNodeWithText("Please enter what the room is for.").assertExists()
+        assertEquals(0, bookingRepository.writeCalls)
     }
 }

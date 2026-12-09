@@ -27,6 +27,7 @@ import com.studyroom.app.data.BookingStatus
 @Composable
 fun MyBookingsScreen(
     uiState: MyBookingsUiState,
+    onEditClick: (Booking) -> Unit,
     onCancelClick: (Booking) -> Unit,
     onConfirmCancel: () -> Unit,
     onDismissCancel: () -> Unit,
@@ -68,7 +69,11 @@ fun MyBookingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(uiState.bookings, key = { it.id }) { booking ->
-                        BookingCard(booking, onCancelClick = { onCancelClick(booking) })
+                        BookingCard(
+                            booking = booking,
+                            onEditClick = { onEditClick(booking) },
+                            onDeleteClick = { onCancelClick(booking) }
+                        )
                     }
                 }
             }
@@ -78,27 +83,34 @@ fun MyBookingsScreen(
     uiState.bookingToCancel?.let { booking ->
         AlertDialog(
             onDismissRequest = onDismissCancel,
-            title = { Text("Cancel booking?") },
-            text = { Text("${booking.roomName}, ${booking.date}, ${booking.timeLabel}") },
-            confirmButton = { TextButton(onClick = onConfirmCancel) { Text("Yes, cancel") } },
+            title = { Text("Delete booking?") },
+            text = { Text(deleteQuestion(booking)) },
+            confirmButton = { TextButton(onClick = onConfirmCancel) { Text("Delete") } },
             dismissButton = { TextButton(onClick = onDismissCancel) { Text("Keep") } }
         )
     }
 }
 
+/** The confirmation names exactly which booking will be deleted. */
+fun deleteQuestion(booking: Booking): String =
+    "Delete your booking of ${booking.roomName} on ${booking.date}, ${booking.timeLabel}" +
+        (if (booking.purpose.isNotBlank()) " (\"${booking.purpose}\")" else "") +
+        "? This cannot be undone."
+
 @Composable
-private fun BookingCard(booking: Booking, onCancelClick: () -> Unit) {
+private fun BookingCard(booking: Booking, onEditClick: () -> Unit, onDeleteClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(booking.roomName, style = MaterialTheme.typography.titleMedium)
-                Text("${booking.date}, ${booking.timeLabel}")
-                StatusText(booking)
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(booking.roomName, style = MaterialTheme.typography.titleMedium)
+            Text("${booking.date}, ${booking.timeLabel}")
+            if (booking.purpose.isNotBlank()) {
+                Text(booking.purpose, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onCancelClick) { Text("Cancel") }
+            StatusText(booking)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onEditClick) { Text("Edit") }
+                TextButton(onClick = onDeleteClick) { Text("Delete") }
+            }
         }
     }
 }

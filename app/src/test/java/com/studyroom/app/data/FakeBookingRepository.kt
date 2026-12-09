@@ -36,7 +36,7 @@ class FakeBookingRepository(
         var current = state.value
         for (b in current.values.filter { it.status == BookingStatus.PENDING }) {
             val busy = current.values.any {
-                it.status == BookingStatus.CONFIRMED && it.roomId == b.roomId && it.date == b.date &&
+                it.id != b.id && it.status == BookingStatus.CONFIRMED && it.roomId == b.roomId && it.date == b.date &&
                     it.startHour < b.endHour && b.startHour < it.endHour
             }
             current = current + (b.id to b.copy(
@@ -47,18 +47,44 @@ class FakeBookingRepository(
         state.value = current
     }
 
-    override fun observeTakenHours(roomId: String, date: String): Flow<Result<Set<Int>>> =
+    /** Number of write calls (create/update) that reached the "backend". */
+    var writeCalls = 0
+
+    override fun observeTakenHours(roomId: String, date: String): Flow<Result<Map<Int, String>>> =
         state.map { all ->
             failWith?.let { return@map Result.failure(Exception(it)) }
             Result.success(
                 all.values.filter { it.status == BookingStatus.CONFIRMED && it.roomId == roomId && it.date == date }
-                    .flatMap { it.startHour until it.endHour }.toSet()
+                    .flatMap { b -> (b.startHour until b.endHour).map { it to b.id } }.toMap()
             )
         }
+
+    override suspend fun getBooking(bookingId: String): Result<Booking> {
+        failWith?.let { return Result.failure(Exception(it)) }
+        val booking = state.value[bookingId]
+        return if (booking != null && booking.userId == currentUserId()) Result.success(booking)
+        else Result.failure(Exception("This booking does not exist any more."))
+    }
+
+    override suspend fun updateBooking(
+        bookingId: String, date: String, startHour: Int, endHour: Int, purpose: String
+    ): Result<Unit> {
+        writeCalls++
+        failWith?.let { return Result.failure(Exception(it)) }
+        val booking = state.value[bookingId] ?: return Result.failure(Exception("Could not save the changes."))
+        if (booking.userId != currentUserId()) return Result.failure(Exception("Could not save the changes."))
+        state.value += bookingId to booking.copy(
+            date = date, startHour = startHour, endHour = endHour, purpose = purpose,
+            status = BookingStatus.PENDING, decisionReason = null
+        )
+        if (autoDecide) decidePending()
+        return Result.success(Unit)
+    }
 
     override suspend fun requestBooking(
         room: Room, date: String, startHour: Int, endHour: Int, purpose: String
     ): Result<Unit> {
+        writeCalls++
         failWith?.let { return Result.failure(Exception(it)) }
         val userId = currentUserId() ?: return Result.failure(Exception("You are not logged in."))
         val id = "bk${nextId++}"

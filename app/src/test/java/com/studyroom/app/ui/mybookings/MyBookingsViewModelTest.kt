@@ -30,7 +30,7 @@ class MyBookingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun request(room: com.studyroom.app.data.Room, date: String, start: Int, end: Int = start + 1) =
-        runBlocking { repository.requestBooking(room, date, start, end, "") }
+        runBlocking { repository.requestBooking(room, date, start, end, "Study") }
 
     @Test
     fun showsOnlyMyBookings_sortedByDateAndTime() {
@@ -81,7 +81,7 @@ class MyBookingsViewModelTest {
         vm.confirmCancel()
         assertTrue(repository.bookings.isEmpty())
         assertTrue(vm.uiState.bookings.isEmpty())
-        assertEquals("Booking cancelled.", vm.uiState.message)
+        assertEquals("Booking deleted.", vm.uiState.message)
     }
 
     @Test
@@ -99,5 +99,15 @@ class MyBookingsViewModelTest {
         repository.failWith = "Could not load your bookings."
         val vm = MyBookingsViewModel(repository)
         assertEquals("Could not load your bookings.", vm.uiState.errorMessage)
+    }
+
+    @Test
+    fun deleteQuestion_namesTheBooking() {
+        request(roomA, "2026-12-16", 10, 12)
+        val vm = MyBookingsViewModel(repository)
+        assertEquals(
+            "Delete your booking of Room A101 on 2026-12-16, 10:00–12:00 (\"Study\")? This cannot be undone.",
+            deleteQuestion(vm.uiState.bookings.single())
+        )
     }
 }

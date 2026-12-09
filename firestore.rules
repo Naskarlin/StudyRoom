@@ -59,6 +59,7 @@ service cloud.firestore {
           && data.endHour > data.startHour            // cross-field: end after start
           && data.endHour - data.startHour <= 3       // at most 3 hours
           && data.purpose is string
+          && data.purpose.size() >= 3
           && data.purpose.size() <= 100
           && data.status == 'Pending'                 // the app can never confirm or reject
           && data.requestedAt == request.time;

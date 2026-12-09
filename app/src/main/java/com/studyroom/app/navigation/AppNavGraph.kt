@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -96,16 +98,34 @@ fun AppNavGraph(
             )
         }
 
-        composable(Routes.ROOM_DETAIL) { backStackEntry ->
+        composable(
+            route = Routes.ROOM_DETAIL,
+            arguments = listOf(
+                navArgument(Routes.BOOKING_ID_ARG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
             val roomId = backStackEntry.arguments?.getString(Routes.ROOM_ID_ARG).orEmpty()
+            val bookingId = backStackEntry.arguments?.getString(Routes.BOOKING_ID_ARG)
             val detailViewModel: RoomDetailViewModel = viewModel {
-                RoomDetailViewModel(roomId, roomRepository, bookingRepository)
+                RoomDetailViewModel(roomId, roomRepository, bookingRepository, editBookingId = bookingId)
+            }
+            val uiState = detailViewModel.uiState
+            LaunchedEffect(uiState.editSaved) {
+                // After saving an edit, go back to My Bookings, where the new status shows.
+                if (uiState.editSaved) navController.popBackStack()
             }
             RoomDetailScreen(
-                uiState = detailViewModel.uiState,
+                uiState = uiState,
                 onDateClick = detailViewModel::selectDate,
                 onSlotClick = detailViewModel::selectSlot,
-                onBookClick = detailViewModel::bookSelectedSlot,
+                onStartHourChange = detailViewModel::setStartHour,
+                onEndHourChange = detailViewModel::setEndHour,
+                onPurposeChange = detailViewModel::setPurpose,
+                onSaveClick = detailViewModel::save,
                 onRetryClick = detailViewModel::loadRoom,
                 onBackClick = { navController.popBackStack() }
             )
@@ -117,6 +137,9 @@ fun AppNavGraph(
             }
             MyBookingsScreen(
                 uiState = myBookingsViewModel.uiState,
+                onEditClick = { booking ->
+                    navController.navigate(Routes.editBooking(booking.roomId, booking.id))
+                },
                 onCancelClick = myBookingsViewModel::askToCancel,
                 onConfirmCancel = myBookingsViewModel::confirmCancel,
                 onDismissCancel = myBookingsViewModel::dismissCancel,

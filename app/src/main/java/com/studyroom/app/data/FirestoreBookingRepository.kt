@@ -23,7 +23,7 @@ class FirestoreBookingRepository(
     private val bookings get() = db.collection("bookings")
 
     /** Listens to the room document, whose `taken` map is kept up to date by the server. */
-    override fun observeTakenHours(roomId: String, date: String): Flow<Result<Set<Int>>> = callbackFlow {
+    override fun observeTakenHours(roomId: String, date: String): Flow<Result<Map<Int, String>>> = callbackFlow {
         val registration = db.collection("rooms").document(roomId).addSnapshotListener { snapshot, error ->
             if (error != null) {
                 trySend(Result.failure(Exception("Could not load the time slots.", error)))
@@ -60,6 +60,37 @@ class FirestoreBookingRepository(
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(Exception("Could not send the booking request.", e))
+    }
+
+    override suspend fun getBooking(bookingId: String): Result<Booking> = try {
+        val doc = bookings.document(bookingId).get().await()
+        if (!doc.exists()) error("This booking does not exist any more.")
+        Result.success(Booking.fromFirestore(doc.id, doc.data ?: emptyMap()))
+    } catch (e: Exception) {
+        Result.failure(Exception(e.message ?: "Could not load the booking.", e))
+    }
+
+    override suspend fun updateBooking(
+        bookingId: String,
+        date: String,
+        startHour: Int,
+        endHour: Int,
+        purpose: String
+    ): Result<Unit> = try {
+        bookings.document(bookingId).update(
+            mapOf(
+                "date" to date,
+                "startHour" to startHour,
+                "endHour" to endHour,
+                "purpose" to purpose,
+                // Changed bookings are decided again by the server.
+                "status" to BookingStatus.PENDING.label,
+                "requestedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(Exception("Could not save the changes.", e))
     }
 
     /** Equality filter only, so Firestore needs no extra index; sorting happens here. */

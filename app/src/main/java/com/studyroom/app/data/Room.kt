@@ -11,9 +11,10 @@ data class Room(
      * Confirmed hours, maintained by the server (Cloud Function), e.g.
      * {"2026-12-16": {"10": "<bookingId>"}}. Shows that an hour is taken, not by whom.
      */
-    val taken: Map<String, Set<Int>> = emptyMap()
+    val taken: Map<String, Map<Int, String>> = emptyMap()
 ) {
-    fun takenHours(date: String): Set<Int> = taken[date].orEmpty()
+    /** Confirmed hours of [date]: hour → id of the booking holding it. */
+    fun takenHours(date: String): Map<Int, String> = taken[date].orEmpty()
 
     companion object {
         /**
@@ -30,11 +31,12 @@ data class Room(
             taken = parseTaken(data["taken"])
         )
 
-        private fun parseTaken(value: Any?): Map<String, Set<Int>> {
+        private fun parseTaken(value: Any?): Map<String, Map<Int, String>> {
             val dates = value as? Map<*, *> ?: return emptyMap()
             return dates.entries.associate { (date, hours) ->
-                date.toString() to (hours as? Map<*, *>)?.keys
-                    ?.mapNotNull { it.toString().toIntOrNull() }?.toSet().orEmpty()
+                date.toString() to (hours as? Map<*, *>)?.entries
+                    ?.mapNotNull { (hour, id) -> hour.toString().toIntOrNull()?.let { it to id.toString() } }
+                    ?.toMap().orEmpty()
             }
         }
     }
