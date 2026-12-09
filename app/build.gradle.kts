@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // Reads app/google-services.json (not in Git, see README) to connect the app to Firebase.
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -34,6 +36,10 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Needed so Robolectric can run Compose UI tests on the JVM (no emulator).
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -45,7 +51,19 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // Firebase: the BoM picks matching versions for all Firebase libraries.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    // Lets Kotlin coroutines wait for Firebase tasks with await().
+    implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
