@@ -223,7 +223,7 @@ class AppNavGraphTest {
         composeRule.onNodeWithText("Delete your booking of Room A101", substring = true).assertExists()
         composeRule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("You have no bookings").assertExists()
+        composeRule.onNodeWithText("You have no bookings yet").assertExists()
         assertEquals(0, bookingRepository.bookings.size)
     }
 
@@ -260,5 +260,32 @@ class AppNavGraphTest {
         composeRule.onNodeWithText("Room A101").assertExists()
         composeRule.onNodeWithText("Library Room 1").assertExists()
         composeRule.onNodeWithContentDescription("Clear search").assertDoesNotExist()
+    }
+
+    @Test
+    fun myBookings_showsEmptyMessage_whenThereAreNoBookings() {
+        startApp(loggedInUser = "uid-anna")
+        click("My bookings")
+        composeRule.onNodeWithText("You have no bookings yet").assertExists()
+        composeRule.onNodeWithText("choose a room", substring = true).assertExists()
+    }
+
+    @Test
+    fun myBookings_showsNoResultsMessage_andShowAllClearsTheSearch() {
+        startApp(loggedInUser = "uid-anna")
+        val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
+        kotlinx.coroutines.runBlocking {
+            bookingRepository.requestBooking(FakeRoomRepository.SAMPLE_ROOMS[0], tomorrow, 10, 11, "Exam prep")
+        }
+        click("My bookings")
+        composeRule.onNodeWithContentDescription("Search bookings").performTextInput("chemistry")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("No bookings match \"chemistry\"").assertExists()
+        composeRule.onNodeWithText("You have no bookings yet").assertDoesNotExist()
+        composeRule.onNodeWithText("Room A101").assertDoesNotExist()
+
+        click("Show all bookings")
+        composeRule.onNodeWithText("Room A101").assertExists()
+        composeRule.onNodeWithText("No bookings match", substring = true).assertDoesNotExist()
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.studyroom.app.data.Booking
 import com.studyroom.app.data.BookingStatus
@@ -88,18 +89,30 @@ fun MyBookingsScreen(
                     Button(onClick = onRetryClick) { Text("Try again") }
                 }
 
-                uiState.bookings.isEmpty() -> Text("You have no bookings")
+                else -> when (val content = uiState.listContent) {
+                    BookingListContent.Empty -> MessageBlock(
+                        title = BookingListContent.EMPTY_TITLE,
+                        hint = BookingListContent.EMPTY_HINT
+                    )
 
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(uiState.visibleBookings, key = { it.id }) { booking ->
-                        BookingCard(
-                            booking = booking,
-                            onEditClick = { onEditClick(booking) },
-                            onDeleteClick = { onCancelClick(booking) }
-                        )
+                    is BookingListContent.NoResults -> MessageBlock(
+                        title = BookingListContent.noResultsMessage(content.query),
+                        hint = BookingListContent.NO_RESULTS_HINT
+                    ) {
+                        OutlinedButton(onClick = onClearSearch) { Text("Show all bookings") }
+                    }
+
+                    is BookingListContent.Results -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(content.bookings, key = { it.id }) { booking ->
+                            BookingCard(
+                                booking = booking,
+                                onEditClick = { onEditClick(booking) },
+                                onDeleteClick = { onCancelClick(booking) }
+                            )
+                        }
                     }
                 }
             }
@@ -114,6 +127,19 @@ fun MyBookingsScreen(
             confirmButton = { TextButton(onClick = onConfirmCancel) { Text("Delete") } },
             dismissButton = { TextButton(onClick = onDismissCancel) { Text("Keep") } }
         )
+    }
+}
+
+/** E3: a centred title, a hint and an optional action (used for the empty and no-results states). */
+@Composable
+private fun MessageBlock(title: String, hint: String, action: @Composable () -> Unit = {}) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(hint, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        action()
     }
 }
 
