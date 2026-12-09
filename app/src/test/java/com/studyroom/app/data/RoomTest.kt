@@ -35,4 +35,15 @@ class RoomTest {
         assertEquals(0, room.capacity)
         assertEquals(listOf("Projector"), room.equipment)
     }
+
+    @Test
+    fun fromFirestore_readsTheServersTakenMap() {
+        val room = Room.fromFirestore(
+            "a101",
+            mapOf("taken" to mapOf("2026-12-16" to mapOf("10" to "b1", "11" to "b1"), "2026-12-17" to mapOf("9" to "b2")))
+        )
+        assertEquals(setOf(10, 11), room.takenHours("2026-12-16"))
+        assertEquals(setOf(9), room.takenHours("2026-12-17"))
+        assertEquals(emptySet<Int>(), room.takenHours("2026-12-18"))
+    }
 }

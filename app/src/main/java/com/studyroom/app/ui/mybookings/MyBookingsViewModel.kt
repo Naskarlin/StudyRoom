@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studyroom.app.data.Booking
 import com.studyroom.app.data.BookingRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class MyBookingsUiState(
@@ -23,17 +24,23 @@ class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel
     var uiState by mutableStateOf(MyBookingsUiState())
         private set
 
+    private var listenJob: Job? = null
+
     init {
         loadBookings()
     }
 
+    /** Starts (or restarts, for "Try again") listening to the user's bookings. */
     fun loadBookings() {
+        listenJob?.cancel()
         uiState = uiState.copy(isLoading = true, errorMessage = null)
-        viewModelScope.launch {
-            repository.getMyBookings().fold(
-                onSuccess = { uiState = uiState.copy(isLoading = false, bookings = it) },
-                onFailure = { uiState = uiState.copy(isLoading = false, errorMessage = it.message) }
-            )
+        listenJob = viewModelScope.launch {
+            repository.observeMyBookings().collect { result ->
+                uiState = result.fold(
+                    onSuccess = { uiState.copy(isLoading = false, bookings = it, errorMessage = null) },
+                    onFailure = { uiState.copy(isLoading = false, errorMessage = it.message) }
+                )
+            }
         }
     }
 
@@ -56,7 +63,7 @@ class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel
                     onFailure = { it.message ?: "Could not cancel the booking." }
                 )
             )
-            loadBookings()
+            // No reload needed: the live list removes the booking by itself.
         }
     }
 }

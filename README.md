@@ -19,7 +19,8 @@ The whole backend runs on your computer, with the same data every time. **Debug 
 
 | File | What it is |
 |---|---|
-| `firebase.json`, `.firebaserc` | Emulator configuration (Auth 9099, Firestore 8080, Emulator UI 4000), project `demo-studyroom` |
+| `firebase.json`, `.firebaserc` | Emulator configuration (Auth 9099, Firestore 8080, Functions 5001, Emulator UI 4000), project `demo-studyroom` |
+| `functions/` | Cloud Function `decideBooking`: the server decides Confirmed / Rejected |
 | `firestore.rules`, `firestore.indexes.json` | Security rules and indexes (also deployed to the real project) |
 | `backend/seed-data.json` | Seed data: 5 rooms and 2 test users |
 | `backend/seed.mjs` | Writes the seed data into the emulators (refuses to run against anything else) |
@@ -27,6 +28,7 @@ The whole backend runs on your computer, with the same data every time. **Debug 
 
 **Run it** (needs Node.js 22 and Java 21+):
 ```bash
+npm ci --prefix functions   # first time only
 cd backend
 npm ci              # first time only
 npm run emulators   # starts the emulators and loads the seed data; Ctrl+C stops (data is not kept)
@@ -40,6 +42,18 @@ Then run the app (debug) from Android Studio on the **Android emulator**. Emulat
 | `ben@studyroom.test` | `test1234` |
 
 **Physical phone instead of the Android emulator:** connect it with USB, run `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:9099 tcp:9099`, and build with `-Pstudyroom.emulatorHost=127.0.0.1` (or put `studyroom.emulatorHost=127.0.0.1` in `~/.gradle/gradle.properties`). To make a debug build use the cloud project instead, set `studyroom.useEmulator=false`.
+
+## Deploying to the real Firebase project (release builds)
+
+Release builds use the cloud project, so the rules and the Cloud Function must be deployed there:
+```bash
+npm install -g firebase-tools@15.37.0
+firebase login
+firebase use --add            # pick your StudyRoom project, alias "prod"
+firebase deploy --only firestore:rules,firestore:indexes --project prod
+firebase deploy --only functions --project prod
+```
+**Note:** deploying Cloud Functions requires the Firebase **Blaze (pay-as-you-go)** plan. For a project this small the usage stays within the free quota, but a billing account is needed. Without it, everything still works in the emulators (debug builds).
 
 ## Firebase setup (each developer, once)
 
@@ -77,13 +91,26 @@ Firebase keeps the logged-in user on the device, so the user stays logged in aft
 ### Rooms
 `data/RoomRepository.kt` / `data/FirestoreRoomRepository.kt` read the `rooms` collection. `ui/rooms/RoomsViewModel.kt` exposes one of four states (Loading, Empty, Error with **Try again**, Success), and `ui/rooms/RoomsScreen.kt` shows each room's name, building and capacity. Tapping a room opens Room Detail with its id (`room_detail/{roomId}`).
 
-### Booking
-| Part | File | What it does |
-|---|---|---|
-| Model | `data/Booking.kt` | Booking id `{roomId}_{date}_{slot}` (e.g. `a101_2026-12-16_10`), slots 8–19 (08:00–20:00) |
-| Repository | `data/BookingRepository.kt`, `data/FirestoreBookingRepository.kt` | **Availability**: reads the 12 slot documents of the day by id (never lists other users' bookings). **Book**: a Firestore *transaction* creates the document only if it does not exist yet, so two users cannot book the same slot. **My bookings**: `where("userId", "==", me)`, sorted in the app. **Cancel**: deletes the document. |
-| Room Detail | `ui/rooms/RoomDetailViewModel.kt`, `ui/rooms/RoomDetailScreen.kt` | Room info and equipment, date chips (today + 13 days), 12 slots: Free / Booked (greyed out, no name shown) / Past (today's started hours). Select a free slot → **Book**. Success or error message, then the slots refresh. |
-| My Bookings | `ui/mybookings/MyBookingsViewModel.kt`, `ui/mybookings/MyBookingsScreen.kt` | The user's bookings sorted by date and time, "You have no bookings" when empty, **Cancel** with a confirmation dialog. |
+### Booking (decided on the server)
+1. The app sends a **request**: a new `bookings` document with `status: "Pending"` (Room Detail → **Book**).
+2. The Cloud Function **`decideBooking`** (`functions/src/index.js`) runs on the server for every created, changed or deleted booking. For a Pending request it runs **one Firestore transaction** that reads the room document and all Pending requests of that room and date, decides them, and writes back:
+   - **Confirmed** if all its hours are free, and the hours are added to the room's `taken` map;
+   - **Rejected** with a `decisionReason` (e.g. "The room is already booked at 11:00–12:00.") if not;
+   - `decidedAt` = server time, and a structured log entry `booking decision` (booking, room, date, hours, user, status, reason).
+3. The app shows the status live (My Bookings: *Pending – waiting for the server* → *Confirmed* / *Rejected: reason*), and Room Detail greys out taken hours live from the room's `taken` map (which shows *that* an hour is taken, not *who* took it).
+
+**Simultaneous requests are decided deterministically:** the transaction locks the room document, so only one decision per room runs at a time; inside it, requests are decided in a fixed order — **earliest `requestedAt` (server time) first, then the smaller document id**. So exactly one of several overlapping requests is confirmed, always the earliest, whatever order the function runs in.
+
+**The app cannot decide:** the security rules only accept `status: "Pending"` from the app and never `decisionReason`, `decidedAt` or `rooms/*/taken`. Editing a booking (Lab 2) sends it back to Pending for a new decision; cancelling (delete) frees its hours.
+
+The pure decision logic is in `functions/src/decision.js` (no Firebase), so it is unit tested directly.
+
+| App part | File |
+|---|---|
+| Model | `data/Booking.kt` (`BookingStatus`: Pending, Confirmed, Rejected) |
+| Repository | `data/BookingRepository.kt`, `data/FirestoreBookingRepository.kt` (live listeners) |
+| Room Detail | `ui/rooms/RoomDetailViewModel.kt`, `ui/rooms/RoomDetailScreen.kt` |
+| My Bookings | `ui/mybookings/MyBookingsViewModel.kt`, `ui/mybookings/MyBookingsScreen.kt` |
 
 The My Bookings query uses a single equality filter and sorts in the app, so **no composite Firestore index is needed**.
 
@@ -91,14 +118,14 @@ The My Bookings query uses a single equality filter and sorts in the app, so **n
 | Collection | Document ID | Fields | Who writes it |
 |---|---|---|---|
 | `users` | the user's Auth uid | `name` (string), `email` (string), `createdAt` (timestamp) | the app, at registration |
-| `rooms` | short room id, e.g. `a101` | `name` (string), `building` (string), `capacity` (number), `equipment` (array of strings) | the project owner, in the Firebase console |
-| `bookings` | `{roomId}_{date}_{slot}` | `roomId`, `roomName`, `userId`, `date` (`yyyy-MM-dd`), `slot` (number 8–19), `createdAt` (timestamp). No name or email. | the app, when booking; deleted when cancelled |
+| `rooms` | short room id, e.g. `a101` | `name` (string), `building` (string), `capacity` (number), `equipment` (array of strings); `taken` (map date → hour → bookingId) | owner in the console / seed script; **`taken` only by the Cloud Function** |
+| `bookings` | automatic id | app: `roomId`, `roomName`, `userId`, `date` (`yyyy-MM-dd`), `startHour`, `endHour` (8–20, 1–3 hours), `purpose`, `status` (`Pending`), `requestedAt`, `createdAt`; server: `status` (`Confirmed`/`Rejected`), `decisionReason`, `decidedAt`. No name or email. | the app (request, edit, delete) and the Cloud Function (decision) |
 
 ### Security rules (`firestore.rules`)
 Every rule needs a signed-in user; anything not listed is denied.
 - `users/{uid}`: read, create and update only your own document (createdAt cannot change); no deletes.
-- `rooms`: read-only.
-- `bookings`: **get** one booking by id is allowed (to see whether a slot is taken); **list** only your own (`userId == your uid`); **create** only for yourself, with exactly the 6 fields, id `{roomId}_{date}_{slot}`, slot 8–19, server time, and an existing room; **update** never (this also blocks double-booking: writing to an existing id is an update); **delete** only your own.
+- `rooms`: read-only (including `taken`).
+- `bookings`: **read** only your own (single reads and queries); **create** only for yourself, with exactly the app's fields, `status == "Pending"`, valid hours (8–20, end after start, at most 3 hours), purpose ≤ 100 characters, server times, and an existing room; **update** only your own, only date/time/purpose, back to `Pending` with a new `requestedAt` (room, owner, createdAt and the decision fields cannot be touched); **delete** only your own.
 
 Firestore rules cannot hide single fields, so bookings never contain names or emails.
 
@@ -125,13 +152,14 @@ The project needs **JDK 25** (set in `gradle/gradle-daemon-jvm.properties`) and 
 
 ## Testing the security rules
 
-`backend/tests/rules.test.js` checks every rule above, and `backend/tests/seed.test.js` checks that the seed data is created the same way every time and that both test users can log in. Both run against the **local emulators** (no real project, no internet login). Needs Node.js 22 and Java 21+.
+| Tests | What they check | Command |
+|---|---|---|
+| `functions/test/decision.test.js` | 17 unit tests of the decision logic (conflicts, back-to-back, tie-break, order independence, edits, invalid input) | `npm test --prefix functions` |
+| `backend/tests/rules.test.js` | Every security rule, including the 3 Lab 3 scenarios S9–S11 (app cannot set Confirmed/Rejected or decision fields) | `cd backend && npm run test:rules` |
+| `backend/tests/seed.test.js` | Seed data is created the same way every time; both test users can log in | (part of `test:rules`) |
+| `backend/tests/functions.test.js` | The real `decideBooking` function in the Functions emulator: confirm, reject, **6 and 8 simultaneous requests → exactly one Confirmed, the earliest**, edit, cancel, invalid input | `cd backend && npm run test:functions` |
 
-```bash
-cd backend
-npm ci      # first time only
-npm test
-```
+All emulator tests run locally (no real project, no login). Needs Node.js 22 and Java 21+; `cd backend && npm test` runs both emulator suites.
 
 ## Continuous integration
 

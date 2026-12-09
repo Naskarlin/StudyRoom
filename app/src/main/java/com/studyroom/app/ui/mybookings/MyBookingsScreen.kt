@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.studyroom.app.data.Booking
+import com.studyroom.app.data.BookingStatus
 
 @Composable
 fun MyBookingsScreen(
@@ -78,7 +79,7 @@ fun MyBookingsScreen(
         AlertDialog(
             onDismissRequest = onDismissCancel,
             title = { Text("Cancel booking?") },
-            text = { Text("${booking.roomName}, ${booking.date}, ${Booking.slotLabel(booking.slot)}") },
+            text = { Text("${booking.roomName}, ${booking.date}, ${booking.timeLabel}") },
             confirmButton = { TextButton(onClick = onConfirmCancel) { Text("Yes, cancel") } },
             dismissButton = { TextButton(onClick = onDismissCancel) { Text("Keep") } }
         )
@@ -94,9 +95,22 @@ private fun BookingCard(booking: Booking, onCancelClick: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(booking.roomName, style = MaterialTheme.typography.titleMedium)
-                Text("${booking.date}, ${Booking.slotLabel(booking.slot)}")
+                Text("${booking.date}, ${booking.timeLabel}")
+                StatusText(booking)
             }
             TextButton(onClick = onCancelClick) { Text("Cancel") }
         }
     }
+}
+
+/** "Pending – waiting for the server", "Confirmed" or "Rejected: <reason>". */
+@Composable
+private fun StatusText(booking: Booking) {
+    val (text, color) = when (booking.status) {
+        BookingStatus.PENDING -> "Pending – waiting for the server" to MaterialTheme.colorScheme.onSurfaceVariant
+        BookingStatus.CONFIRMED -> "Confirmed" to MaterialTheme.colorScheme.primary
+        BookingStatus.REJECTED ->
+            ("Rejected" + (booking.decisionReason?.let { ": $it" } ?: "")) to MaterialTheme.colorScheme.error
+    }
+    Text(text = text, color = color, style = MaterialTheme.typography.bodySmall)
 }

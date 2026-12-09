@@ -1,52 +1,85 @@
 package com.studyroom.app.data
 
-/** In-memory [BookingRepository] for tests. Bookings are keyed by their id, like in Firestore. */
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+
+/**
+ * In-memory [BookingRepository] for tests.
+ *
+ * Requests are stored as Pending, like the real app. [decidePending] plays the role of the
+ * Cloud Function (earliest first; confirmed when the hours are free). With [autoDecide]
+ * the "server" decides immediately after every request.
+ */
 class FakeBookingRepository(
-    private val currentUserId: () -> String? = { "uid-anna" }
+    private val currentUserId: () -> String? = { "uid-anna" },
+    var autoDecide: Boolean = false
 ) : BookingRepository {
 
-    val bookings = linkedMapOf<String, Booking>()
+    private val state = MutableStateFlow<Map<String, Booking>>(emptyMap())
+    private var nextId = 1
     var failWith: String? = null
 
-    /** Adds a booking as if another user had made it. */
-    fun addOtherUsersBooking(roomId: String, date: String, slot: Int) {
-        val id = Booking.bookingId(roomId, date, slot)
-        bookings[id] = Booking(id, roomId, "Other room", "uid-other", date, slot)
+    val bookings: Map<String, Booking> get() = state.value
+
+    /** Adds a booking as if another user had made it (Confirmed by default). */
+    fun addOtherUsersBooking(
+        roomId: String, date: String, startHour: Int, endHour: Int = startHour + 1,
+        status: BookingStatus = BookingStatus.CONFIRMED
+    ) {
+        val id = "other-${nextId++}"
+        state.value += id to Booking(id, roomId, "Other room", "uid-other", date, startHour, endHour, "", status)
     }
 
-    override suspend fun getTakenSlots(roomId: String, date: String): Result<Set<Int>> {
-        failWith?.let { return Result.failure(Exception(it)) }
-        return Result.success(
-            Booking.ALL_SLOTS.filter { Booking.bookingId(roomId, date, it) in bookings }.toSet()
-        )
+    /** What the server does: decide every Pending request in order. */
+    fun decidePending() {
+        var current = state.value
+        for (b in current.values.filter { it.status == BookingStatus.PENDING }) {
+            val busy = current.values.any {
+                it.status == BookingStatus.CONFIRMED && it.roomId == b.roomId && it.date == b.date &&
+                    it.startHour < b.endHour && b.startHour < it.endHour
+            }
+            current = current + (b.id to b.copy(
+                status = if (busy) BookingStatus.REJECTED else BookingStatus.CONFIRMED,
+                decisionReason = if (busy) "The room is already booked." else "Confirmed."
+            ))
+        }
+        state.value = current
     }
 
-    override suspend fun book(room: Room, date: String, slot: Int): Result<Unit> {
+    override fun observeTakenHours(roomId: String, date: String): Flow<Result<Set<Int>>> =
+        state.map { all ->
+            failWith?.let { return@map Result.failure(Exception(it)) }
+            Result.success(
+                all.values.filter { it.status == BookingStatus.CONFIRMED && it.roomId == roomId && it.date == date }
+                    .flatMap { it.startHour until it.endHour }.toSet()
+            )
+        }
+
+    override suspend fun requestBooking(
+        room: Room, date: String, startHour: Int, endHour: Int, purpose: String
+    ): Result<Unit> {
         failWith?.let { return Result.failure(Exception(it)) }
         val userId = currentUserId() ?: return Result.failure(Exception("You are not logged in."))
-        val id = Booking.bookingId(room.id, date, slot)
-        if (id in bookings) {
-            return Result.failure(Exception("Sorry, this slot was just booked by someone else."))
-        }
-        bookings[id] = Booking(id, room.id, room.name, userId, date, slot)
+        val id = "bk${nextId++}"
+        state.value += id to Booking(id, room.id, room.name, userId, date, startHour, endHour, purpose)
+        if (autoDecide) decidePending()
         return Result.success(Unit)
     }
 
-    override suspend fun getMyBookings(): Result<List<Booking>> {
-        failWith?.let { return Result.failure(Exception(it)) }
+    override fun observeMyBookings(): Flow<Result<List<Booking>>> = state.map { all ->
+        failWith?.let { return@map Result.failure(Exception(it)) }
         val userId = currentUserId()
-        return Result.success(
-            bookings.values.filter { it.userId == userId }.sortedWith(compareBy({ it.date }, { it.slot }))
-        )
+        Result.success(all.values.filter { it.userId == userId }.sortedWith(compareBy({ it.date }, { it.startHour })))
     }
 
     override suspend fun cancel(bookingId: String): Result<Unit> {
         failWith?.let { return Result.failure(Exception(it)) }
-        val booking = bookings[bookingId]
+        val booking = state.value[bookingId]
         if (booking == null || booking.userId != currentUserId()) {
             return Result.failure(Exception("Could not cancel the booking."))
         }
-        bookings.remove(bookingId)
+        state.value -= bookingId
         return Result.success(Unit)
     }
 }

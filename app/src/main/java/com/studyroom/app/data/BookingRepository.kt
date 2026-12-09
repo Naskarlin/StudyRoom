@@ -1,16 +1,24 @@
 package com.studyroom.app.data
 
-/** Booking rooms for the logged-in user. */
+import kotlinx.coroutines.flow.Flow
+
+/** Booking requests of the logged-in user. The server decides Confirmed or Rejected. */
 interface BookingRepository {
 
-    /** Which start hours of [date] are already booked in this room (by anyone). */
-    suspend fun getTakenSlots(roomId: String, date: String): Result<Set<Int>>
+    /** Live: the confirmed (taken) start hours of [date] in this room, for everyone. */
+    fun observeTakenHours(roomId: String, date: String): Flow<Result<Set<Int>>>
 
-    /** Books one hour. Fails if someone else booked it first. */
-    suspend fun book(room: Room, date: String, slot: Int): Result<Unit>
+    /** Sends a booking request with status Pending. */
+    suspend fun requestBooking(
+        room: Room,
+        date: String,
+        startHour: Int,
+        endHour: Int,
+        purpose: String
+    ): Result<Unit>
 
-    /** The logged-in user's own bookings, sorted by date and time. */
-    suspend fun getMyBookings(): Result<List<Booking>>
+    /** Live: the logged-in user's own bookings, sorted by date and time. Status updates arrive by themselves. */
+    fun observeMyBookings(): Flow<Result<List<Booking>>>
 
     /** Deletes one of the logged-in user's bookings. */
     suspend fun cancel(bookingId: String): Result<Unit>

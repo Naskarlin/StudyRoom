@@ -8,7 +8,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp,
   setDoc, updateDoc, where, Timestamp,
 } from 'firebase/firestore';
 
@@ -21,11 +21,16 @@ const annaDb = () => testEnv.authenticatedContext(ANNA).firestore();
 const benDb = () => testEnv.authenticatedContext(BEN).firestore();
 const guestDb = () => testEnv.unauthenticatedContext().firestore();
 
-/** A booking exactly like the app writes it. */
-function booking(userId, { roomId = 'a101', date = '2026-12-16', slot = 10 } = {}) {
-  return { roomId, roomName: 'Room A101', userId, date, slot, createdAt: serverTimestamp() };
+/** A booking request exactly like the app writes it. */
+function booking(userId, overrides = {}) {
+  return {
+    roomId: 'a101', roomName: 'Room A101', userId, date: '2026-12-16',
+    startHour: 10, endHour: 12, purpose: 'Group study',
+    status: 'Pending', requestedAt: serverTimestamp(), createdAt: serverTimestamp(),
+    ...overrides,
+  };
 }
-const bookingId = ({ roomId = 'a101', date = '2026-12-16', slot = 10 } = {}) => `${roomId}_${date}_${slot}`;
+const BEN_BOOKING = 'bookings/ben-booking';
 
 before(async () => {
   testEnv = await initializeTestEnvironment({
@@ -38,15 +43,17 @@ after(async () => {
   await testEnv?.cleanup();
 });
 
-// Fresh data before every test: one room, Anna's profile, and one booking by Ben.
+// Fresh data before every test: one room, Anna's profile, and one confirmed booking by Ben.
 beforeEach(async () => {
   await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'rooms/a101'), { name: 'Room A101', building: 'Main', capacity: 4, equipment: [] });
     await setDoc(doc(db, `users/${ANNA}`), { name: 'Anna', email: 'anna@uni.edu', createdAt: Timestamp.now() });
-    await setDoc(doc(db, `bookings/${bookingId({ slot: 14 })}`), {
-      roomId: 'a101', roomName: 'Room A101', userId: BEN, date: '2026-12-16', slot: 14, createdAt: Timestamp.now(),
+    await setDoc(doc(db, BEN_BOOKING), {
+      roomId: 'a101', roomName: 'Room A101', userId: BEN, date: '2026-12-16', startHour: 14, endHour: 15,
+      purpose: 'Exam prep', status: 'Confirmed', decisionReason: 'Confirmed: 14:00–15:00 was free.',
+      requestedAt: Timestamp.now(), createdAt: Timestamp.now(), decidedAt: Timestamp.now(),
     });
   });
 });
@@ -118,16 +125,16 @@ describe('rooms', () => {
 });
 
 describe('bookings: reading', () => {
-  test("anyone signed in can get one booking by id (to see that the slot is taken)", async () => {
-    await assertSucceeds(getDoc(doc(annaDb(), `bookings/${bookingId({ slot: 14 })}`)));
+  test('the owner can read their booking', async () => {
+    await assertSucceeds(getDoc(doc(benDb(), BEN_BOOKING)));
   });
 
-  test('getting a free slot id also works (the document just does not exist)', async () => {
-    await assertSucceeds(getDoc(doc(annaDb(), `bookings/${bookingId({ slot: 9 })}`)));
+  test("a user cannot read another user's booking", async () => {
+    await assertFails(getDoc(doc(annaDb(), BEN_BOOKING)));
   });
 
   test('signed-out visitors cannot read bookings', async () => {
-    await assertFails(getDoc(doc(guestDb(), `bookings/${bookingId({ slot: 14 })}`)));
+    await assertFails(getDoc(doc(guestDb(), BEN_BOOKING)));
   });
 
   test('a user can list their own bookings (where userId == own uid)', async () => {
@@ -143,66 +150,111 @@ describe('bookings: reading', () => {
   });
 });
 
-describe('bookings: creating', () => {
-  test('a valid booking like the app writes it is allowed', async () => {
-    await assertSucceeds(setDoc(doc(annaDb(), `bookings/${bookingId()}`), booking(ANNA)));
+describe('bookings: creating a request', () => {
+  test('a valid Pending request like the app writes it is allowed', async () => {
+    await assertSucceeds(addDoc(collection(annaDb(), 'bookings'), booking(ANNA)));
   });
 
-  test('cannot book in the name of another user', async () => {
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId()}`), booking(BEN)));
+  test('cannot create a request in the name of another user', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(BEN)));
   });
 
-  test('cannot book an already-taken slot (double booking)', async () => {
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId({ slot: 14 })}`), booking(ANNA, { slot: 14 })));
+  test('end time must be after start time (cross-field)', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 12, endHour: 12 })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 12, endHour: 10 })));
   });
 
-  test('the document id must be {roomId}_{date}_{slot}', async () => {
-    await assertFails(setDoc(doc(annaDb(), 'bookings/my-own-id'), booking(ANNA)));
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId({ slot: 11 })}`), booking(ANNA, { slot: 10 })));
+  test('times must be whole hours between 08:00 and 20:00, at most 3 hours', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 7, endHour: 9 })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 19, endHour: 21 })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 9, endHour: 13 })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 10.5, endHour: 12 })));
+    await assertSucceeds(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 8, endHour: 9 })));
+    await assertSucceeds(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { startHour: 17, endHour: 20 })));
   });
 
-  test('slot must be a whole number from 8 to 19', async () => {
-    for (const slot of [7, 20]) {
-      await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId({ slot })}`), booking(ANNA, { slot })));
-    }
-    await assertFails(setDoc(doc(annaDb(), 'bookings/a101_2026-12-16_10.5'), booking(ANNA, { slot: 10.5 })));
-    await assertSucceeds(setDoc(doc(annaDb(), `bookings/${bookingId({ slot: 8 })}`), booking(ANNA, { slot: 8 })));
-    await assertSucceeds(setDoc(doc(annaDb(), `bookings/${bookingId({ slot: 19 })}`), booking(ANNA, { slot: 19 })));
+  test('purpose longer than 100 characters is denied', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { purpose: 'x'.repeat(101) })));
   });
 
   test('the room must exist', async () => {
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId({ roomId: 'nope' })}`), booking(ANNA, { roomId: 'nope' })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { roomId: 'nope' })));
   });
 
-  test('extra fields (for example the user name or email) are denied', async () => {
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId()}`), { ...booking(ANNA), userEmail: 'anna@uni.edu' }));
+  test('extra fields (for example the user email) are denied', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), { ...booking(ANNA), userEmail: 'anna@uni.edu' }));
   });
 
   test('missing fields are denied', async () => {
-    const { roomName, ...withoutRoomName } = booking(ANNA);
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId()}`), withoutRoomName));
+    const { purpose, ...withoutPurpose } = booking(ANNA);
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), withoutPurpose));
   });
 
-  test('createdAt must be the server time', async () => {
-    await assertFails(setDoc(doc(annaDb(), `bookings/${bookingId()}`), { ...booking(ANNA), createdAt: Timestamp.fromMillis(0) }));
+  test('requestedAt and createdAt must be the server time', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { requestedAt: Timestamp.fromMillis(0) })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { createdAt: Timestamp.fromMillis(0) })));
   });
 
-  test('signed-out visitors cannot book', async () => {
-    await assertFails(setDoc(doc(guestDb(), `bookings/${bookingId()}`), booking(ANNA)));
+  test('signed-out visitors cannot create requests', async () => {
+    await assertFails(addDoc(collection(guestDb(), 'bookings'), booking(ANNA)));
   });
 });
 
-describe('bookings: changing and cancelling', () => {
-  test('nobody can update a booking, not even the owner', async () => {
-    await assertFails(updateDoc(doc(benDb(), `bookings/${bookingId({ slot: 14 })}`), { slot: 15 }));
-    await assertFails(updateDoc(doc(annaDb(), `bookings/${bookingId({ slot: 14 })}`), { userId: ANNA }));
+describe('Lab 3 scenarios: only the server decides', () => {
+  test('S9: the app cannot create a booking that is already Confirmed or Rejected', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { status: 'Confirmed' })));
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), booking(ANNA, { status: 'Rejected' })));
+  });
+
+  test('S10: the owner cannot change their own booking to Confirmed or Rejected', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'bookings/anna-pending'), { ...booking(ANNA), requestedAt: Timestamp.now(), createdAt: Timestamp.now() });
+    });
+    // Otherwise valid updates (new requestedAt), so only the status check can deny them.
+    await assertFails(updateDoc(doc(annaDb(), 'bookings/anna-pending'), { status: 'Confirmed', requestedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(annaDb(), 'bookings/anna-pending'), { status: 'Rejected', requestedAt: serverTimestamp() }));
+    // The same update with status Pending is allowed, which proves the status is what is checked.
+    await assertSucceeds(updateDoc(doc(annaDb(), 'bookings/anna-pending'), { status: 'Pending', requestedAt: serverTimestamp() }));
+  });
+
+  test('S11: the app cannot write decision fields or the room availability map', async () => {
+    await assertFails(addDoc(collection(annaDb(), 'bookings'), { ...booking(ANNA), decisionReason: 'ok', decidedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(benDb(), BEN_BOOKING), { decisionReason: 'changed' }));
+    await assertFails(updateDoc(doc(annaDb(), 'rooms/a101'), { taken: { '2026-12-16': { 10: 'x' } } }));
+  });
+});
+
+describe('bookings: editing and cancelling', () => {
+  test('the owner can edit date, time and purpose; the booking goes back to Pending', async () => {
+    await assertSucceeds(updateDoc(doc(benDb(), BEN_BOOKING), {
+      date: '2026-12-17', startHour: 9, endHour: 11, purpose: 'Moved', status: 'Pending', requestedAt: serverTimestamp(),
+    }));
+  });
+
+  test('an edit that keeps status Confirmed is denied (it must be decided again)', async () => {
+    await assertFails(updateDoc(doc(benDb(), BEN_BOOKING), { startHour: 9, endHour: 11, requestedAt: serverTimestamp() }));
+  });
+
+  test('an edit with end before start is denied', async () => {
+    await assertFails(updateDoc(doc(benDb(), BEN_BOOKING), { startHour: 12, endHour: 11, status: 'Pending', requestedAt: serverTimestamp() }));
+  });
+
+  test('room, owner and createdAt cannot be changed', async () => {
+    const pending = { status: 'Pending', requestedAt: serverTimestamp() };
+    await assertFails(updateDoc(doc(benDb(), BEN_BOOKING), { ...pending, roomId: 'b201' }));
+    await assertFails(updateDoc(doc(benDb(), BEN_BOOKING), { ...pending, userId: ANNA }));
+    await assertFails(updateDoc(doc(benDb(), BEN_BOOKING), { ...pending, createdAt: serverTimestamp() }));
+  });
+
+  test("a user cannot edit another user's booking", async () => {
+    await assertFails(updateDoc(doc(annaDb(), BEN_BOOKING), { purpose: 'Mine now', status: 'Pending', requestedAt: serverTimestamp() }));
   });
 
   test('the owner can cancel (delete) their booking', async () => {
-    await assertSucceeds(deleteDoc(doc(benDb(), `bookings/${bookingId({ slot: 14 })}`)));
+    await assertSucceeds(deleteDoc(doc(benDb(), BEN_BOOKING)));
   });
 
   test("a user cannot cancel another user's booking", async () => {
-    await assertFails(deleteDoc(doc(annaDb(), `bookings/${bookingId({ slot: 14 })}`)));
+    await assertFails(deleteDoc(doc(annaDb(), BEN_BOOKING)));
   });
 });

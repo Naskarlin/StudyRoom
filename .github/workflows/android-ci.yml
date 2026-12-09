@@ -40,7 +40,7 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
 
-  # Tests the backend (security rules, seed data) against the local Firebase emulators.
+  # Tests the backend (security rules, seed data, Cloud Function) against the local Firebase emulators.
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -64,10 +64,17 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            functions/package-lock.json
 
-      - name: Install test tools
-        run: npm ci
+      - name: Install test tools and Cloud Functions dependencies
+        run: |
+          npm ci
+          npm ci --prefix ../functions
 
-      - name: Run backend tests (rules + seed) in the emulators
+      - name: Cloud Function unit tests (booking decision logic)
+        run: npm test --prefix ../functions
+
+      - name: Backend tests in the emulators (rules, seed, Cloud Function)
         run: npm test

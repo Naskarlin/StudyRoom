@@ -9,6 +9,7 @@ import com.studyroom.app.data.Booking
 import com.studyroom.app.data.BookingRepository
 import com.studyroom.app.data.Room
 import com.studyroom.app.data.RoomRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -54,6 +55,9 @@ class RoomDetailViewModel(
     var uiState by mutableStateOf(RoomDetailUiState())
         private set
 
+    /** Listens to the taken hours of the selected date; replaced when the date changes. */
+    private var slotsJob: Job? = null
+
     init {
         val today = now().toLocalDate()
         // The user can book today or any of the next 13 days.
@@ -93,38 +97,52 @@ class RoomDetailViewModel(
         val slot = uiState.selectedSlot ?: return
         uiState = uiState.copy(isBooking = true, message = null)
         viewModelScope.launch {
-            val result = bookingRepository.book(room, date.toString(), slot)
+            val result = bookingRepository.requestBooking(
+                room = room,
+                date = date.toString(),
+                startHour = slot,
+                endHour = slot + 1,
+                purpose = ""
+            )
+            // The server decides; the slot list and My Bookings update by themselves.
             uiState = uiState.copy(
                 isBooking = false,
                 selectedSlot = null,
                 message = result.fold(
-                    onSuccess = { "Booked ${room.name}, $date, ${Booking.slotLabel(slot)}." },
-                    onFailure = { it.message ?: "Could not book this slot." }
+                    onSuccess = {
+                        "Request sent for ${room.name}, $date, ${Booking.slotLabel(slot)}. " +
+                            "Status: Pending. See My bookings for the result."
+                    },
+                    onFailure = { it.message ?: "Could not send the booking request." }
                 ),
                 messageIsError = result.isFailure
             )
-            // Refresh either way: after a failure the slot is probably taken now.
-            loadSlots()
         }
     }
 
     private fun loadSlots() {
         val date = uiState.selectedDate ?: return
+        slotsJob?.cancel()
         uiState = uiState.copy(isLoadingSlots = true)
-        viewModelScope.launch {
-            bookingRepository.getTakenSlots(roomId, date.toString()).fold(
-                onSuccess = { taken ->
-                    uiState = uiState.copy(isLoadingSlots = false, slots = buildSlots(date, taken))
-                },
-                onFailure = {
-                    uiState = uiState.copy(
-                        isLoadingSlots = false,
-                        slots = emptyList(),
-                        message = it.message,
-                        messageIsError = true
-                    )
-                }
-            )
+        slotsJob = viewModelScope.launch {
+            bookingRepository.observeTakenHours(roomId, date.toString()).collect { result ->
+                result.fold(
+                    onSuccess = { taken ->
+                        val slots = buildSlots(date, taken)
+                        // If the selected slot was just taken by someone else, unselect it.
+                        val selected = uiState.selectedSlot?.takeIf { s -> slots.any { it.slot == s && it.isFree } }
+                        uiState = uiState.copy(isLoadingSlots = false, slots = slots, selectedSlot = selected)
+                    },
+                    onFailure = {
+                        uiState = uiState.copy(
+                            isLoadingSlots = false,
+                            slots = emptyList(),
+                            message = it.message,
+                            messageIsError = true
+                        )
+                    }
+                )
+            }
         }
     }
 

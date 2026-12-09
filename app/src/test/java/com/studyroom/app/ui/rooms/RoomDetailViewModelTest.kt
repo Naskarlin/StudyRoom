@@ -1,5 +1,6 @@
 package com.studyroom.app.ui.rooms
 
+import com.studyroom.app.data.BookingStatus
 import com.studyroom.app.data.FakeBookingRepository
 import com.studyroom.app.data.FakeRoomRepository
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +74,14 @@ class RoomDetailViewModelTest {
     }
 
     @Test
+    fun anotherUsersPendingRequest_doesNotBlockTheSlot() {
+        bookings.addOtherUsersBooking("a101", tomorrow.toString(), 14, status = BookingStatus.PENDING)
+        val vm = viewModel()
+        vm.selectDate(tomorrow)
+        assertFalse(vm.slot(14).isTaken)
+    }
+
+    @Test
     fun pastSlot_cannotBeSelected() {
         val vm = viewModel()
         vm.selectSlot(9)
@@ -80,34 +89,44 @@ class RoomDetailViewModelTest {
     }
 
     @Test
-    fun bookingAFreeSlot_savesItWithTheRightId_andRefreshesSlots() {
+    fun booking_sendsAPendingRequest_andTheSlotUpdatesLiveWhenTheServerConfirms() {
         val vm = viewModel()
         vm.selectDate(tomorrow)
         vm.selectSlot(12)
         vm.bookSelectedSlot()
 
-        val saved = bookings.bookings["a101_2026-12-16_12"]
-        assertEquals("uid-anna", saved?.userId)
-        assertEquals("Room A101", saved?.roomName)
+        val sent = bookings.bookings.values.single()
+        assertEquals(BookingStatus.PENDING, sent.status)
+        assertEquals("uid-anna", sent.userId)
+        assertEquals(12, sent.startHour)
+        assertEquals(13, sent.endHour)
         assertFalse(vm.uiState.messageIsError)
-        assertEquals("Booked Room A101, 2026-12-16, 12:00–13:00.", vm.uiState.message)
+        assertTrue(vm.uiState.message!!.contains("Status: Pending"))
+        assertFalse(vm.slot(12).isTaken) // not confirmed yet
+
+        bookings.decidePending() // the server confirms
         assertTrue(vm.slot(12).isTaken)
-        assertNull(vm.uiState.selectedSlot)
     }
 
     @Test
-    fun bookingASlotSomeoneTookMeanwhile_showsError_andMarksItTaken() {
+    fun selectedSlotTakenBySomeoneElse_isUnselectedLive() {
         val vm = viewModel()
         vm.selectDate(tomorrow)
         vm.selectSlot(15)
-        // Another user books the same slot after our screen loaded it as free.
         bookings.addOtherUsersBooking("a101", tomorrow.toString(), 15)
-        vm.bookSelectedSlot()
-
-        assertTrue(vm.uiState.messageIsError)
-        assertEquals("Sorry, this slot was just booked by someone else.", vm.uiState.message)
+        assertNull(vm.uiState.selectedSlot)
         assertTrue(vm.slot(15).isTaken)
-        assertEquals("uid-other", bookings.bookings["a101_2026-12-16_15"]?.userId)
+    }
+
+    @Test
+    fun requestFailure_showsError() {
+        val vm = viewModel()
+        vm.selectDate(tomorrow)
+        vm.selectSlot(16)
+        bookings.failWith = "Could not send the booking request."
+        vm.bookSelectedSlot()
+        assertTrue(vm.uiState.messageIsError)
+        assertEquals("Could not send the booking request.", vm.uiState.message)
     }
 
     @Test

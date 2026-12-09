@@ -191,11 +191,15 @@ class AppNavGraphTest {
         assertEquals(1, bookingRepository.bookings.size)
         val booking = bookingRepository.bookings.values.single()
         assertEquals("uid-anna", booking.userId)
-        assertEquals(19, booking.slot)
+        assertEquals(19, booking.startHour)
 
         click("Back")
         click("My bookings")
         composeRule.onNodeWithText("Room A101").assertExists()
+        composeRule.onNodeWithText("Pending – waiting for the server").assertExists()
+        bookingRepository.decidePending() // the server confirms
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Confirmed").assertExists()
         click("Cancel")
         click("Yes, cancel")
         composeRule.onNodeWithText("You have no bookings").assertExists()
