@@ -47,3 +47,8 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Node (Firestore rules tests)
+node_modules/
+firebase-debug.log
+firestore-debug.log
