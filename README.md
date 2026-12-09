@@ -161,6 +161,14 @@ The app cannot write rooms (the security rules make them read-only), so add them
 | `b202` | Room B202 | Science Building | 2 | Desk lamp |
 | `lib1` | Library Room 1 | Library | 10 | Projector, Whiteboard, Video conferencing |
 
+## Project documents
+| Document | Content |
+|---|---|
+| [`docs/requirements-traceability.md`](docs/requirements-traceability.md) | Every lab requirement: status, where, evidence |
+| [`docs/security-scenarios.md`](docs/security-scenarios.md) | The 11 access-control scenarios and their tests |
+| [`docs/templates/`](docs/templates/) | Templates: sprint planning, retrospective, usability test, submission checklist |
+| [`docs/labs/`](docs/labs/) | The official lab instructions |
+
 ## Building and testing from the command line
 
 The project needs **JDK 25** (set in `gradle/gradle-daemon-jvm.properties`) and the Android SDK (platform 37).
