@@ -52,6 +52,11 @@ fun MyBookingsScreen(
         Text("My Bookings", style = MaterialTheme.typography.headlineMedium)
         uiState.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
+        // E7: statistics header (calculated in BookingStats)
+        if (!uiState.isLoading && uiState.errorMessage == null) {
+            StatsHeader(uiState.stats)
+        }
+
         // E1: search by room name, purpose or date. The filtering itself is in BookingSearch.
         OutlinedTextField(
             value = uiState.searchQuery,
@@ -127,6 +132,37 @@ fun MyBookingsScreen(
             confirmButton = { TextButton(onClick = onConfirmCancel) { Text("Delete") } },
             dismissButton = { TextButton(onClick = onDismissCancel) { Text("Keep") } }
         )
+    }
+}
+
+/** E7: one small card per statistic. */
+@Composable
+private fun StatsHeader(stats: BookingStats) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        StatCard("Upcoming", stats.upcoming, Modifier.weight(1f))
+        StatCard("Pending", stats.pending, Modifier.weight(1f))
+        StatCard("Rejected", stats.rejected, Modifier.weight(1f))
+        StatCard("Hours ahead", stats.upcomingHours, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "$label: $value" }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value.toString(), style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        }
     }
 }
 

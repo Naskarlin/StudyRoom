@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.navigation.NavHostController
@@ -68,6 +70,12 @@ class AppNavGraphTest {
 
     private fun type(label: String, value: String) {
         composeRule.onNodeWithText(label).performScrollTo().performTextInput(value)
+    }
+
+    /** Scrolls the bookings list until a row with [text] is on screen (LazyColumn only composes visible rows). */
+    private fun assertInList(text: String) {
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+        composeRule.onNodeWithText(text).assertExists()
     }
 
     private fun logIn() {
@@ -246,19 +254,19 @@ class AppNavGraphTest {
             bookingRepository.requestBooking(FakeRoomRepository.SAMPLE_ROOMS[1], tomorrow, 12, 13, "Group project")
         }
         click("My bookings")
-        composeRule.onNodeWithText("Room A101").assertExists()
-        composeRule.onNodeWithText("Library Room 1").assertExists()
+        assertInList("Room A101")
+        assertInList("Library Room 1")
         composeRule.onNodeWithContentDescription("Clear search").assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription("Search bookings").performTextInput("GROUP")
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Library Room 1").assertExists()
+        assertInList("Library Room 1")
         composeRule.onNodeWithText("Room A101").assertDoesNotExist()
 
         composeRule.onNodeWithContentDescription("Clear search").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Room A101").assertExists()
-        composeRule.onNodeWithText("Library Room 1").assertExists()
+        assertInList("Room A101")
+        assertInList("Library Room 1")
         composeRule.onNodeWithContentDescription("Clear search").assertDoesNotExist()
     }
 
@@ -287,5 +295,30 @@ class AppNavGraphTest {
         click("Show all bookings")
         composeRule.onNodeWithText("Room A101").assertExists()
         composeRule.onNodeWithText("No bookings match", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun myBookings_showsStatisticsHeader() {
+        startApp(loggedInUser = "uid-anna")
+        val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
+        kotlinx.coroutines.runBlocking {
+            bookingRepository.requestBooking(FakeRoomRepository.SAMPLE_ROOMS[0], tomorrow, 10, 12, "Exam prep")
+            bookingRepository.requestBooking(FakeRoomRepository.SAMPLE_ROOMS[1], tomorrow, 14, 15, "Group project")
+        }
+        click("My bookings")
+        composeRule.onNodeWithContentDescription("Upcoming: 2").assertExists()
+        composeRule.onNodeWithContentDescription("Pending: 2").assertExists()
+        composeRule.onNodeWithContentDescription("Rejected: 0").assertExists()
+        composeRule.onNodeWithContentDescription("Hours ahead: 3").assertExists()
+
+        bookingRepository.decidePending()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Pending: 0").assertExists()
+
+        // cancelling (deleting) a booking updates the header straight away
+        composeRule.onAllNodes(hasText("Delete") and hasClickAction())[0].performScrollTo().performClick()
+        composeRule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Upcoming: 1").assertExists()
     }
 }
