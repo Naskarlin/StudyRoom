@@ -1,5 +1,6 @@
 package com.studyroom.app.navigation
 
+import android.app.Application
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -28,7 +29,7 @@ import org.robolectric.annotation.Config
  * Runs on the JVM with Robolectric, so no emulator or Firebase is needed.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)
 class AppNavGraphTest {
 
     @get:Rule

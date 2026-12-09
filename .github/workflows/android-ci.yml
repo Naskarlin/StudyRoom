@@ -40,13 +40,13 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
 
-  # Tests firestore.rules against the local Firestore emulator (no real Firebase project needed).
-  firestore-rules:
+  # Tests the backend (security rules, seed data) against the local Firebase emulators.
+  backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: firestore-tests
+        working-directory: backend
 
     steps:
       - name: Check out the code
@@ -64,10 +64,10 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: firestore-tests/package-lock.json
+          cache-dependency-path: backend/package-lock.json
 
       - name: Install test tools
         run: npm ci
 
-      - name: Run security rules tests
+      - name: Run backend tests (rules + seed) in the emulators
         run: npm test

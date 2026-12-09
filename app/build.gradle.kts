@@ -19,9 +19,22 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Release builds always talk to the real (cloud) Firebase project.
+        buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "false")
+        buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
     }
 
     buildTypes {
+        debug {
+            // Debug builds talk to the local Firebase Emulator Suite (see README).
+            // Override with -Pstudyroom.useEmulator=false or in ~/.gradle/gradle.properties.
+            val useEmulator = providers.gradleProperty("studyroom.useEmulator").orElse("true").get()
+            // 10.0.2.2 is the computer running the emulators, as seen from the Android emulator.
+            val emulatorHost = providers.gradleProperty("studyroom.emulatorHost").orElse("10.0.2.2").get()
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", useEmulator)
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$emulatorHost\"")
+        }
         release {
             optimization {
                 enable = true
@@ -35,6 +48,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         // Needed so Robolectric can run Compose UI tests on the JVM (no emulator).

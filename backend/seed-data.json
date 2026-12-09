@@ -1,0 +1,14 @@
+{
+  "_comment": "Seed data for the LOCAL emulators only. The test users' passwords are not secrets: they exist only in the emulator and never in the real Firebase project.",
+  "rooms": {
+    "a101": { "name": "Room A101", "building": "Main Building", "capacity": 4, "equipment": ["Whiteboard"] },
+    "a102": { "name": "Room A102", "building": "Main Building", "capacity": 6, "equipment": ["Whiteboard", "TV screen"] },
+    "b201": { "name": "Room B201", "building": "Science Building", "capacity": 8, "equipment": ["Projector", "Whiteboard"] },
+    "b202": { "name": "Room B202", "building": "Science Building", "capacity": 2, "equipment": ["Desk lamp"] },
+    "lib1": { "name": "Library Room 1", "building": "Library", "capacity": 10, "equipment": ["Projector", "Whiteboard", "Video conferencing"] }
+  },
+  "users": [
+    { "uid": "test-user-anna", "name": "Anna Test", "email": "anna@studyroom.test", "password": "test1234" },
+    { "uid": "test-user-ben", "name": "Ben Test", "email": "ben@studyroom.test", "password": "test1234" }
+  ]
+}

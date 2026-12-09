@@ -13,6 +13,34 @@ Android app for university students to find and book study rooms
 
 To open the project: clone this repository, then in Android Studio choose **File → Open** and select the project folder.
 
+## Local backend (Firebase Emulator Suite) — used by debug builds
+
+The whole backend runs on your computer, with the same data every time. **Debug builds connect to it automatically; release builds use the real Firebase project.**
+
+| File | What it is |
+|---|---|
+| `firebase.json`, `.firebaserc` | Emulator configuration (Auth 9099, Firestore 8080, Emulator UI 4000), project `demo-studyroom` |
+| `firestore.rules`, `firestore.indexes.json` | Security rules and indexes (also deployed to the real project) |
+| `backend/seed-data.json` | Seed data: 5 rooms and 2 test users |
+| `backend/seed.mjs` | Writes the seed data into the emulators (refuses to run against anything else) |
+| `app/.../data/FirebaseSetup.kt` | Debug → emulators, release → cloud |
+
+**Run it** (needs Node.js 22 and Java 21+):
+```bash
+cd backend
+npm ci              # first time only
+npm run emulators   # starts the emulators and loads the seed data; Ctrl+C stops (data is not kept)
+```
+Then run the app (debug) from Android Studio on the **Android emulator**. Emulator UI: <http://localhost:4000>.
+
+**Test users (emulator only, not real accounts):**
+| Email | Password |
+|---|---|
+| `anna@studyroom.test` | `test1234` |
+| `ben@studyroom.test` | `test1234` |
+
+**Physical phone instead of the Android emulator:** connect it with USB, run `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:9099 tcp:9099`, and build with `-Pstudyroom.emulatorHost=127.0.0.1` (or put `studyroom.emulatorHost=127.0.0.1` in `~/.gradle/gradle.properties`). To make a debug build use the cloud project instead, set `studyroom.useEmulator=false`.
+
 ## Firebase setup (each developer, once)
 
 The app uses **Firebase Authentication** (email/password) and **Cloud Firestore**. The connection file `app/google-services.json` is **not in Git** (it is listed in `.gitignore`), so every developer downloads their own copy.
@@ -97,10 +125,10 @@ The project needs **JDK 25** (set in `gradle/gradle-daemon-jvm.properties`) and 
 
 ## Testing the security rules
 
-`firestore-tests/rules.test.js` checks every rule above against the **local Firestore emulator** (no real project, no internet login). Needs Node.js 22 and Java 21+.
+`backend/tests/rules.test.js` checks every rule above, and `backend/tests/seed.test.js` checks that the seed data is created the same way every time and that both test users can log in. Both run against the **local emulators** (no real project, no internet login). Needs Node.js 22 and Java 21+.
 
 ```bash
-cd firestore-tests
+cd backend
 npm ci      # first time only
 npm test
 ```
@@ -109,6 +137,6 @@ npm test
 
 GitHub Actions (`.github/workflows/android-ci.yml`) runs two jobs on every pull request and on every push to `main`:
 - **build**: `./gradlew assembleDebug testDebugUnitTest`, after copying the placeholder `google-services.json`
-- **firestore-rules**: the security rules tests above
+- **backend**: the security rules and seed tests above, in the emulators
 
 The result appears as a check on the pull request. If tests fail, the test report can be downloaded from the workflow run under **Artifacts**.

@@ -30,7 +30,7 @@ const bookingId = ({ roomId = 'a101', date = '2026-12-16', slot = 10 } = {}) => 
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: 'demo-studyroom',
-    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+    firestore: { rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8') },
   });
 });
 
