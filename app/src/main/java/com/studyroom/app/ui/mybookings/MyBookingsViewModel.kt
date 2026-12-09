@@ -9,6 +9,7 @@ import com.studyroom.app.data.Booking
 import com.studyroom.app.data.BookingRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 data class MyBookingsUiState(
     val isLoading: Boolean = true,
@@ -18,18 +19,26 @@ data class MyBookingsUiState(
     val bookingToCancel: Booking? = null,
     val message: String? = null,
     /** E1: the text typed in the search field. */
-    val searchQuery: String = ""
+    val searchQuery: String = "",
+    /** E7: the date used for "upcoming" (injected so tests do not depend on the real clock). */
+    val today: LocalDate = LocalDate.now()
 ) {
     /** E1: the bookings that match the search (all of them when the search is empty). */
     val visibleBookings: List<Booking> get() = BookingSearch.filter(bookings, searchQuery)
 
     /** E3: empty list, no search results, or the bookings to show. */
     val listContent: BookingListContent get() = bookingListContent(bookings, searchQuery)
+
+    /** E7: statistics over all of the user's bookings (not only the search results). */
+    val stats: BookingStats get() = BookingStats.calculate(bookings, today)
 }
 
-class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel() {
+class MyBookingsViewModel(
+    private val repository: BookingRepository,
+    private val today: () -> LocalDate = { LocalDate.now() }
+) : ViewModel() {
 
-    var uiState by mutableStateOf(MyBookingsUiState())
+    var uiState by mutableStateOf(MyBookingsUiState(today = today()))
         private set
 
     private var listenJob: Job? = null
@@ -45,7 +54,7 @@ class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel
         listenJob = viewModelScope.launch {
             repository.observeMyBookings().collect { result ->
                 uiState = result.fold(
-                    onSuccess = { uiState.copy(isLoading = false, bookings = it, errorMessage = null) },
+                    onSuccess = { uiState.copy(isLoading = false, bookings = it, errorMessage = null, today = today()) },
                     onFailure = { uiState.copy(isLoading = false, errorMessage = it.message) }
                 )
             }

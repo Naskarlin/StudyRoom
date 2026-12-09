@@ -179,4 +179,51 @@ class MyBookingsViewModelTest {
         vm.confirmCancel()
         assertEquals(BookingListContent.Empty, vm.uiState.listContent)
     }
+
+    // ---- E7: statistics header ----
+
+    @Test
+    fun stats_followTheLiveList_andIgnoreTheSearch() {
+        val today = java.time.LocalDate.of(2026, 12, 15)
+        repository.addOtherUsersBooking("a101", "2026-12-16", 11)
+        request(roomA, "2026-12-16", 9, 11)   // free -> Confirmed, 2 h
+        request(roomA, "2026-12-16", 11)      // clashes -> Rejected
+        request(roomLib, "2026-12-14", 9)     // yesterday
+        val vm = MyBookingsViewModel(repository, today = { today })
+        assertEquals(BookingStats(upcoming = 2, pending = 3, rejected = 0, upcomingHours = 3), vm.uiState.stats)
+
+        repository.decidePending()
+        assertEquals(BookingStats(upcoming = 1, pending = 0, rejected = 1, upcomingHours = 2), vm.uiState.stats)
+
+        vm.setSearchQuery("library")
+        assertEquals(1, vm.uiState.stats.rejected) // the header always describes all bookings
+    }
+
+    @Test
+    fun stats_countOnlyTheCurrentUsersBookings() {
+        repository.addOtherUsersBooking("a101", "2026-12-16", 11)
+        repository.addOtherUsersBooking("lib1", "2026-12-16", 9, status = BookingStatus.PENDING)
+        val vm = MyBookingsViewModel(repository, today = { java.time.LocalDate.of(2026, 12, 15) })
+        assertEquals(BookingStats(0, 0, 0, 0), vm.uiState.stats)
+
+        request(roomA, "2026-12-16", 14)
+        assertEquals(BookingStats(upcoming = 1, pending = 1, rejected = 0, upcomingHours = 1), vm.uiState.stats)
+    }
+
+    @Test
+    fun stats_updateWhenABookingIsCancelled() {
+        val today = java.time.LocalDate.of(2026, 12, 15)
+        request(roomA, "2026-12-16", 9, 11)
+        request(roomLib, "2026-12-17", 14)
+        val vm = MyBookingsViewModel(repository, today = { today })
+        assertEquals(BookingStats(upcoming = 2, pending = 2, rejected = 0, upcomingHours = 3), vm.uiState.stats)
+
+        vm.askToCancel(vm.uiState.bookings.first { it.roomId == "lib1" })
+        vm.confirmCancel()
+        assertEquals(BookingStats(upcoming = 1, pending = 1, rejected = 0, upcomingHours = 2), vm.uiState.stats)
+
+        vm.askToCancel(vm.uiState.bookings.single())
+        vm.confirmCancel()
+        assertEquals(BookingStats(0, 0, 0, 0), vm.uiState.stats)
+    }
 }
