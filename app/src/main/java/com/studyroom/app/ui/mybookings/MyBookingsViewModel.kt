@@ -16,8 +16,13 @@ data class MyBookingsUiState(
     val errorMessage: String? = null,
     /** The booking whose "Cancel" was tapped; a confirmation dialog is shown for it. */
     val bookingToCancel: Booking? = null,
-    val message: String? = null
-)
+    val message: String? = null,
+    /** E1: the text typed in the search field. */
+    val searchQuery: String = ""
+) {
+    /** E1: the bookings that match the search (all of them when the search is empty). */
+    val visibleBookings: List<Booking> get() = BookingSearch.filter(bookings, searchQuery)
+}
 
 class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel() {
 
@@ -42,6 +47,14 @@ class MyBookingsViewModel(private val repository: BookingRepository) : ViewModel
                 )
             }
         }
+    }
+
+    fun setSearchQuery(query: String) {
+        uiState = uiState.copy(searchQuery = query)
+    }
+
+    fun clearSearch() {
+        uiState = uiState.copy(searchQuery = "")
     }
 
     fun askToCancel(booking: Booking) {

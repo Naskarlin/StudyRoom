@@ -111,6 +111,9 @@ Firebase keeps the logged-in user on the device, so the user stays logged in aft
 
 **Invalid input never reaches the backend:** `save()` validates first and returns without any Firestore call while a rule fails (tested by counting repository writes). The security rules and the Cloud Function check rules 1 and 3–5 again on the server.
 
+### My bookings: Lab 2 extensions
+- **E1 – Search.** The field at the top of *My bookings* filters the list by **room name, purpose or date** (e.g. `library`, `exam`, `12-17`). Upper/lower case and spaces around the text do not matter. The **✕** button clears the search. The logic is plain Kotlin in `ui/mybookings/BookingSearch.kt` (tested in `BookingSearchTest`); the screen only shows `uiState.visibleBookings`.
+
 ### Booking (decided on the server)
 1. The app sends a **request**: a new `bookings` document with `status: "Pending"` (Room Detail → **Book**).
 2. The Cloud Function **`decideBooking`** (`functions/src/index.js`) runs on the server for every created, changed or deleted booking. For a Pending request it runs **one Firestore transaction** that reads the room document and all Pending requests of that room and date, decides them, and writes back:

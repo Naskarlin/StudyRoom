@@ -13,13 +13,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.studyroom.app.data.Booking
 import com.studyroom.app.data.BookingStatus
@@ -33,7 +37,9 @@ fun MyBookingsScreen(
     onDismissCancel: () -> Unit,
     onRetryClick: () -> Unit,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSearchChange: (String) -> Unit = {},
+    onClearSearch: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -44,6 +50,26 @@ fun MyBookingsScreen(
         OutlinedButton(onClick = onBackClick) { Text("Back") }
         Text("My Bookings", style = MaterialTheme.typography.headlineMedium)
         uiState.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+        // E1: search by room name, purpose or date. The filtering itself is in BookingSearch.
+        OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = onSearchChange,
+            label = { Text("Search bookings") },
+            placeholder = { Text("Room, purpose or date") },
+            singleLine = true,
+            trailingIcon = {
+                if (uiState.searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = onClearSearch,
+                        modifier = Modifier.semantics { contentDescription = "Clear search" }
+                    ) { Text("✕") }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = "Search bookings" }
+        )
 
         Box(
             modifier = Modifier
@@ -68,7 +94,7 @@ fun MyBookingsScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(uiState.bookings, key = { it.id }) { booking ->
+                    items(uiState.visibleBookings, key = { it.id }) { booking ->
                         BookingCard(
                             booking = booking,
                             onEditClick = { onEditClick(booking) },

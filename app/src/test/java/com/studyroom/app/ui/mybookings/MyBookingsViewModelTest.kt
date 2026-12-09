@@ -110,4 +110,45 @@ class MyBookingsViewModelTest {
             deleteQuestion(vm.uiState.bookings.single())
         )
     }
+
+    // ---- E1: search ----
+
+    @Test
+    fun search_filtersVisibleBookings_byRoomOrPurpose_ignoringCase() {
+        request(roomA, "2026-12-16", 10)
+        runBlocking { repository.requestBooking(roomLib, "2026-12-17", 9, 10, "Group project") }
+        val vm = MyBookingsViewModel(repository)
+
+        vm.setSearchQuery("LIBRARY")
+        assertEquals(listOf("Library Room 1"), vm.uiState.visibleBookings.map { it.roomName })
+
+        vm.setSearchQuery("group")
+        assertEquals(listOf("Library Room 1"), vm.uiState.visibleBookings.map { it.roomName })
+        // the full list is untouched
+        assertEquals(2, vm.uiState.bookings.size)
+    }
+
+    @Test
+    fun clearSearch_showsAllBookingsAgain() {
+        request(roomA, "2026-12-16", 10)
+        request(roomLib, "2026-12-17", 9)
+        val vm = MyBookingsViewModel(repository)
+        vm.setSearchQuery("A101")
+        assertEquals(1, vm.uiState.visibleBookings.size)
+
+        vm.clearSearch()
+        assertEquals("", vm.uiState.searchQuery)
+        assertEquals(2, vm.uiState.visibleBookings.size)
+    }
+
+    @Test
+    fun search_staysAppliedWhenTheListUpdatesLive() {
+        request(roomA, "2026-12-16", 10)
+        val vm = MyBookingsViewModel(repository)
+        vm.setSearchQuery("library")
+        assertTrue(vm.uiState.visibleBookings.isEmpty())
+
+        request(roomLib, "2026-12-17", 9) // arrives through the live listener
+        assertEquals(listOf("Library Room 1"), vm.uiState.visibleBookings.map { it.roomName })
+    }
 }
