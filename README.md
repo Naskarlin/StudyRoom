@@ -22,7 +22,7 @@ The app uses **Firebase Authentication** (email/password) and **Cloud Firestore*
 2. **Add app → Android**. Package name: `com.studyroom.app`. Nickname: `StudyRoom`. SHA-1 is not needed for email/password login.
 3. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable**.
 4. **Build → Firestore Database → Create database** → choose a location near you → **Start in production mode**.
-5. **Firestore Database → Rules**: replace everything with the contents of [`firestore.rules`](firestore.rules) and click **Publish**. Without this step registration fails, because production mode denies every write.
+5. **Firestore Database → Rules**: replace everything with the contents of [`firestore.rules`](firestore.rules) and click **Publish**. Without this step the app cannot read or write anything, because production mode denies everything. Repeat this whenever `firestore.rules` changes.
 6. **Project settings → Users and permissions**: add each teammate so they can download the file too.
 
 **Every developer:**
@@ -49,11 +49,30 @@ Firebase keeps the logged-in user on the device, so the user stays logged in aft
 ### Rooms
 `data/RoomRepository.kt` / `data/FirestoreRoomRepository.kt` read the `rooms` collection. `ui/rooms/RoomsViewModel.kt` exposes one of four states (Loading, Empty, Error with **Try again**, Success), and `ui/rooms/RoomsScreen.kt` shows each room's name, building and capacity. Tapping a room opens Room Detail with its id (`room_detail/{roomId}`).
 
+### Booking
+| Part | File | What it does |
+|---|---|---|
+| Model | `data/Booking.kt` | Booking id `{roomId}_{date}_{slot}` (e.g. `a101_2026-12-16_10`), slots 8–19 (08:00–20:00) |
+| Repository | `data/BookingRepository.kt`, `data/FirestoreBookingRepository.kt` | **Availability**: reads the 12 slot documents of the day by id (never lists other users' bookings). **Book**: a Firestore *transaction* creates the document only if it does not exist yet, so two users cannot book the same slot. **My bookings**: `where("userId", "==", me)`, sorted in the app. **Cancel**: deletes the document. |
+| Room Detail | `ui/rooms/RoomDetailViewModel.kt`, `ui/rooms/RoomDetailScreen.kt` | Room info and equipment, date chips (today + 13 days), 12 slots: Free / Booked (greyed out, no name shown) / Past (today's started hours). Select a free slot → **Book**. Success or error message, then the slots refresh. |
+| My Bookings | `ui/mybookings/MyBookingsViewModel.kt`, `ui/mybookings/MyBookingsScreen.kt` | The user's bookings sorted by date and time, "You have no bookings" when empty, **Cancel** with a confirmation dialog. |
+
+The My Bookings query uses a single equality filter and sorts in the app, so **no composite Firestore index is needed**.
+
 ### Firestore data
 | Collection | Document ID | Fields | Who writes it |
 |---|---|---|---|
 | `users` | the user's Auth uid | `name` (string), `email` (string), `createdAt` (timestamp) | the app, at registration |
 | `rooms` | short room id, e.g. `a101` | `name` (string), `building` (string), `capacity` (number), `equipment` (array of strings) | the project owner, in the Firebase console |
+| `bookings` | `{roomId}_{date}_{slot}` | `roomId`, `roomName`, `userId`, `date` (`yyyy-MM-dd`), `slot` (number 8–19), `createdAt` (timestamp). No name or email. | the app, when booking; deleted when cancelled |
+
+### Security rules (`firestore.rules`)
+Every rule needs a signed-in user; anything not listed is denied.
+- `users/{uid}`: read, create and update only your own document (createdAt cannot change); no deletes.
+- `rooms`: read-only.
+- `bookings`: **get** one booking by id is allowed (to see whether a slot is taken); **list** only your own (`userId == your uid`); **create** only for yourself, with exactly the 6 fields, id `{roomId}_{date}_{slot}`, slot 8–19, server time, and an existing room; **update** never (this also blocks double-booking: writing to an existing id is an update); **delete** only your own.
+
+Firestore rules cannot hide single fields, so bookings never contain names or emails.
 
 ### Adding the sample rooms (project owner, once)
 The app cannot write rooms (the security rules make them read-only), so add them in the console:
@@ -76,6 +95,20 @@ The project needs **JDK 25** (set in `gradle/gradle-daemon-jvm.properties`) and 
 ./gradlew testDebugUnitTest    # runs the unit tests in app/src/test
 ```
 
+## Testing the security rules
+
+`firestore-tests/rules.test.js` checks every rule above against the **local Firestore emulator** (no real project, no internet login). Needs Node.js 22 and Java 21+.
+
+```bash
+cd firestore-tests
+npm ci      # first time only
+npm test
+```
+
 ## Continuous integration
 
-GitHub Actions (`.github/workflows/android-ci.yml`) runs `./gradlew assembleDebug testDebugUnitTest` on every pull request and on every push to `main`, after copying the placeholder `google-services.json`. The result appears as a check on the pull request. If tests fail, the test report can be downloaded from the workflow run under **Artifacts**.
+GitHub Actions (`.github/workflows/android-ci.yml`) runs two jobs on every pull request and on every push to `main`:
+- **build**: `./gradlew assembleDebug testDebugUnitTest`, after copying the placeholder `google-services.json`
+- **firestore-rules**: the security rules tests above
+
+The result appears as a check on the pull request. If tests fail, the test report can be downloaded from the workflow run under **Artifacts**.

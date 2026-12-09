@@ -10,12 +10,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.studyroom.app.data.AuthRepository
+import com.studyroom.app.data.BookingRepository
 import com.studyroom.app.data.RoomRepository
 import com.studyroom.app.ui.auth.AuthViewModel
 import com.studyroom.app.ui.auth.LoginScreen
 import com.studyroom.app.ui.auth.RegisterScreen
 import com.studyroom.app.ui.mybookings.MyBookingsScreen
+import com.studyroom.app.ui.mybookings.MyBookingsViewModel
 import com.studyroom.app.ui.rooms.RoomDetailScreen
+import com.studyroom.app.ui.rooms.RoomDetailViewModel
 import com.studyroom.app.ui.rooms.RoomsScreen
 import com.studyroom.app.ui.rooms.RoomsViewModel
 
@@ -29,6 +32,7 @@ import com.studyroom.app.ui.rooms.RoomsViewModel
 fun AppNavGraph(
     authRepository: AuthRepository,
     roomRepository: RoomRepository,
+    bookingRepository: BookingRepository,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -94,11 +98,31 @@ fun AppNavGraph(
 
         composable(Routes.ROOM_DETAIL) { backStackEntry ->
             val roomId = backStackEntry.arguments?.getString(Routes.ROOM_ID_ARG).orEmpty()
-            RoomDetailScreen(roomId = roomId, onBackClick = { navController.popBackStack() })
+            val detailViewModel: RoomDetailViewModel = viewModel {
+                RoomDetailViewModel(roomId, roomRepository, bookingRepository)
+            }
+            RoomDetailScreen(
+                uiState = detailViewModel.uiState,
+                onDateClick = detailViewModel::selectDate,
+                onSlotClick = detailViewModel::selectSlot,
+                onBookClick = detailViewModel::bookSelectedSlot,
+                onRetryClick = detailViewModel::loadRoom,
+                onBackClick = { navController.popBackStack() }
+            )
         }
 
         composable(Routes.MY_BOOKINGS) {
-            MyBookingsScreen(onBackClick = { navController.popBackStack() })
+            val myBookingsViewModel: MyBookingsViewModel = viewModel {
+                MyBookingsViewModel(bookingRepository)
+            }
+            MyBookingsScreen(
+                uiState = myBookingsViewModel.uiState,
+                onCancelClick = myBookingsViewModel::askToCancel,
+                onConfirmCancel = myBookingsViewModel::confirmCancel,
+                onDismissCancel = myBookingsViewModel::dismissCancel,
+                onRetryClick = myBookingsViewModel::loadBookings,
+                onBackClick = { navController.popBackStack() }
+            )
         }
     }
 }

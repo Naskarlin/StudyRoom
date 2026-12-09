@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.studyroom.app.data.FakeAuthRepository
+import com.studyroom.app.data.FakeBookingRepository
 import com.studyroom.app.data.FakeRoomRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,6 +37,7 @@ class AppNavGraphTest {
     private lateinit var navController: NavHostController
     private lateinit var repository: FakeAuthRepository
     private val roomRepository = FakeRoomRepository()
+    private val bookingRepository = FakeBookingRepository(currentUserId = { repository.currentUserId })
 
     private fun startApp(loggedInUser: String? = null) {
         repository = FakeAuthRepository(currentUserId = loggedInUser)
@@ -44,6 +46,7 @@ class AppNavGraphTest {
             AppNavGraph(
                 authRepository = repository,
                 roomRepository = roomRepository,
+                bookingRepository = bookingRepository,
                 navController = navController
             )
         }
@@ -175,5 +178,26 @@ class AppNavGraphTest {
         assertNull(navController.previousBackStackEntry)
         assertEquals(1, repository.logoutCalls)
         assertNull(repository.currentUserId)
+    }
+
+    @Test
+    fun bookFromRoomDetail_thenSeeAndCancelItInMyBookings() {
+        startApp(loggedInUser = "uid-anna")
+        click("Room A101")
+        click("Tomorrow")
+        click("19:00–20:00")
+        click("Book 19:00–20:00")
+        assertEquals(1, bookingRepository.bookings.size)
+        val booking = bookingRepository.bookings.values.single()
+        assertEquals("uid-anna", booking.userId)
+        assertEquals(19, booking.slot)
+
+        click("Back")
+        click("My bookings")
+        composeRule.onNodeWithText("Room A101").assertExists()
+        click("Cancel")
+        click("Yes, cancel")
+        composeRule.onNodeWithText("You have no bookings").assertExists()
+        assertEquals(0, bookingRepository.bookings.size)
     }
 }
